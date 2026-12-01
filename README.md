@@ -69,6 +69,11 @@ Register a demo in `src/demosN.js`, then call `lesson(phaseIndex, definition)` i
 
 </details>
 
+## Also by the author
+
+- [AlgoLingo](https://tanmayhc7.github.io/AlgoLingo/): learn Python and data structures with step-by-step visuals.
+- [bheja-frAI](https://tanmayhc7.github.io/bheja-frAI/): an interactive walk through AI engineering from scratch.
+
 ## Credits
 
 An independent companion to [Awesome System Design Resources](https://github.com/ashishps1/awesome-system-design-resources). Demo numbers are illustrative. Licensed under the [GNU GPL v3](LICENSE).

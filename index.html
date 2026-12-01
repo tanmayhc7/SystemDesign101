@@ -217,6 +217,14 @@ table.t th{background:var(--well);font-weight:700}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .takeaway:empty{display:none}
 .badge.mid{background:transparent;color:var(--ink2);box-shadow:inset 0 0 0 1.5px var(--line)}
+
+.site-foot{max-width:1160px;margin:56px auto 8px;padding-top:18px;border-top:2px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.sib-label{font:600 .78rem var(--f-mono);color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
+.sibs{display:flex;flex-wrap:wrap;gap:12px}
+.sib{display:flex;flex-direction:column;gap:2px;padding:10px 16px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none;min-height:44px;transition:border-color .15s,transform .15s}
+.sib strong{font:700 .95rem var(--f-display)}.sib span{font-size:.82rem;color:var(--ink2)}
+.sib:hover{border-color:var(--accent);transform:translateY(-1px)}.sib:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sib{transition:none}.sib:hover{transform:none}}
 </style></head>
 <body><main id="app"></main>
 <script>
@@ -337,7 +345,10 @@ function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'br
   h('div',{class:'nav'},h('a',{class:'pill',href:'#/prereq'},'Prerequisites'),h('a',{class:'pill',href:'#/library'},'Library'),h('a',{class:'pill',href:'#/about'},'Progress'),
   h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${S.streak} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
   h('button',{class:'pill',type:'button',onclick:()=>{const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);save();},'aria-label':'Toggle dark mode'},'Theme')));}
-function shell(...kids){clearTimers();root.textContent='';const w=h('div',{class:'wrap'},header(),...kids);root.append(w);window.scrollTo&&window.scrollTo(0,0);document.title=siteName;return w;}
+function footer(){const a=(href,name,desc)=>h('a',{class:'sib',href,target:'_blank',rel:'noopener'},h('strong',{},name),h('span',{},desc));
+  return h('footer',{class:'site-foot'},h('div',{class:'sib-label'},'More from the same author'),
+    h('div',{class:'sibs'},a('https://tanmayhc7.github.io/AlgoLingo/','AlgoLingo','Python and data structures, step by step'),a('https://tanmayhc7.github.io/bheja-frAI/','bheja-frAI','AI engineering from scratch')));}
+function shell(...kids){clearTimers();root.textContent='';const w=h('div',{class:'wrap'},header(),...kids);root.append(w,footer());window.scrollTo&&window.scrollTo(0,0);document.title=siteName;return w;}
 const gv=(i,k)=>`var(--g${GROUP(i)}${k||''})`;
 
 const ABBR=['Core Concepts','Networking','APIs','Databases','Caching','Async Messaging','Distributed Systems','Architecture Patterns','Tradeoffs','Interview Framework','Problems: Easy','Problems: Medium','Problems: Hard','AI Concepts','AI Problems'];
