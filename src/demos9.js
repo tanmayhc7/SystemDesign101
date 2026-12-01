@@ -237,3 +237,94 @@ DEMOS.router=function(host){
     tip.textContent=(route?'Routing easy traffic to a small model cuts cost sharply while hard requests keep the large model. The router itself must be cheap (rules or a tiny classifier), and you must measure quality per route.':'Everything goes to the large model: simplest, highest quality, most expensive.')+(fall?' Failover across providers covers outages and rate-limit errors, at the cost of keeping prompts portable.':' One provider is a single point of failure: their outage or rate limit is your outage.');}
   host.append(h('div',{class:'note'},'An LLM gateway sits between every app and every model: one API, auth, token quotas, caching, routing, failover and cost tracking. Tune the policy and watch cost, quality and latency move.'),s1.el,s2.el,s3.el,h('div',{class:'row'},c1,c2),bars,rd,tip);calc();
 };
+
+/* 10. CI/CD pipeline as GitHub Actions runs it */
+DEMOS.cicd=function(host,o,ctx){
+  let cache=true,broken=false,approval=true,conc=true,strat=2,run=0;let jobs,clock,timer=null,billed;
+  const log=logbox();const rd=readout();const stage=h('div',{class:'stepper'});const yaml=h('pre',{class:'log',style:'max-height:300px;white-space:pre;font-size:12px'});
+  const STR=[['Rolling',90,'Replace instances a few at a time behind the load balancer.'],['Blue-green',60,'Start the new version beside the old one, then switch traffic in one step.'],['Canary',150,'Send 5% of traffic to the new version, watch error rates, then go to 100%.']];
+  function mk(){const t=cache?60:150;return [
+    {id:'lint',label:'lint',col:0,row:1,dur:20,needs:[]},
+    {id:'t311',label:'test (3.11)',col:1,row:0,dur:t,needs:['lint']},
+    {id:'t312',label:'test (3.12)',col:1,row:1,dur:t,needs:['lint'],fail:broken},
+    {id:'t313',label:'test (3.13)',col:1,row:2,dur:t,needs:['lint']},
+    {id:'build',label:'build image',col:2,row:1,dur:cache?50:120,needs:['t311','t312','t313']},
+    {id:'stg',label:'deploy staging',col:3,row:1,dur:40,needs:['build']},
+    {id:'appr',label:'approval',col:4,row:1,dur:0,needs:['stg'],gate:true},
+    {id:'prod',label:STR[strat][0].toLowerCase()+' to prod',col:5,row:1,dur:STR[strat][1],needs:['appr']}].map(j=>Object.assign(j,{st:'queued',t0:0}));}
+  function writeYaml(){yaml.textContent=`# .github/workflows/ci.yml
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+${conc?`concurrency:
+  group: deploy-\${{ github.ref }}
+  cancel-in-progress: true
+`:''}permissions: { contents: read, id-token: write }
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps: [ {uses: actions/checkout@v4}, {run: ruff check .} ]
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy: { matrix: { python: ["3.11", "3.12", "3.13"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: \${{ matrix.python }}${cache?`, cache: pip`:''} }
+      - run: pytest
+  build:
+    needs: test
+    steps: [ ..., {run: docker build -t app:\${{ github.sha }} .}, push to registry ]
+  deploy-staging:
+    needs: build
+    environment: staging
+  deploy-prod:
+    needs: deploy-staging
+    if: github.ref == 'refs/heads/main'
+    environment: production${approval?'   # required reviewers set in repo settings':''}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4   # OIDC, no stored keys
+      - run: ./deploy.sh --strategy ${STR[strat][0].toLowerCase()}`;}
+  const col={queued:'var(--line)',running:'var(--accent)',success:'var(--go)',failed:'var(--bad)',skipped:'var(--line)',waiting:'var(--warn)',cancelled:'var(--line)'};
+  function draw(){const W=720,H=190,s=svgBox(W,H);const X=c=>8+c*120,Y=r=>18+r*58;
+    jobs.forEach(j=>j.needs.forEach(n=>{const p=jobs.find(x=>x.id===n);s.append(sv('path',{d:`M${X(p.col)+100} ${Y(p.row)+20} C${X(p.col)+112} ${Y(p.row)+20},${X(j.col)-12} ${Y(j.row)+20},${X(j.col)} ${Y(j.row)+20}`,fill:'none',stroke:'var(--line)','stroke-width':1.5}));}));
+    jobs.forEach(j=>{const g=sv('g',{});const done=j.st==='running'&&j.dur?Math.min(1,(clock-j.t0)/j.dur):0;
+      g.append(sv('rect',{x:X(j.col),y:Y(j.row),width:100,height:40,rx:8,fill:'var(--surface)',stroke:col[j.st],'stroke-width':j.st==='queued'||j.st==='skipped'||j.st==='cancelled'?1.5:3,'stroke-dasharray':j.st==='skipped'||j.st==='cancelled'?'4 3':'none'}));
+      if(done)g.append(sv('rect',{x:X(j.col)+4,y:Y(j.row)+33,width:92*done,height:3,rx:1.5,fill:'var(--accent)'}));
+      g.append(sv('text',{x:X(j.col)+50,y:Y(j.row)+17,'text-anchor':'middle','font-size':11.5,'font-weight':600,fill:'var(--ink)'},j.label),sv('text',{x:X(j.col)+50,y:Y(j.row)+30,'text-anchor':'middle','font-size':10.5,fill:'var(--ink)'},j.st));s.append(g);});
+    stage.textContent='';stage.append(s);
+    const term=jobs.every(j=>['success','failed','skipped','cancelled'].includes(j.st));
+    rd.set(`Run #${run} · wall clock ${Math.round(clock)} s · runner time billed ${Math.round(billed/60*10)/10} min${term?(jobs.some(j=>j.st==='failed')?' · FAILED: nothing reached production':' · deployed'):''}`);
+    apr.disabled=!jobs.some(j=>j.st==='waiting');}
+  function tick(){const step=REDUCED?40:10;clock+=step;
+    jobs.forEach(j=>{if(j.st==='running'){billed+=step;if(clock-j.t0>=j.dur||(j.fail&&clock-j.t0>=j.dur*0.6)){if(j.fail){j.st='failed';log.say(`✗ ${j.label}: 1 test failed (test_checkout_total). Downstream jobs are skipped; the PR check turns red.`,'bad');}else{j.st='success';
+        if(j.id==='t311')log.say(cache?'✓ tests: pip cache restored from key setup-python-pip-<hash of requirements.txt>':'✓ tests: no cache, every dependency downloaded again','ok');
+        if(j.id==='build')log.say(`✓ build: image app:${(9e5+run*7919).toString(16)} pushed to the registry; the same image goes to staging and prod`,'ok');
+        if(j.id==='stg')log.say('✓ staging: smoke tests pass on the staging URL','ok');
+        if(j.id==='prod'){log.say(`✓ production: ${STR[strat][2]}`,'ok');log.say('Deployment recorded on the commit and the environment page; rollback = re-run with the previous image tag.','dim');}}}}});
+    jobs.forEach(j=>{if(j.st!=='queued')return;const ns=j.needs.map(n=>jobs.find(x=>x.id===n).st);
+      if(ns.some(x=>['failed','skipped','cancelled'].includes(x))){j.st='skipped';return;}
+      if(ns.every(x=>x==='success')){if(j.gate){if(approval){j.st='waiting';log.say('⏸ deploy-prod waits: environment "production" needs a required reviewer. No runner is held while it waits.','dim');}else{j.st='success';log.say('No protection rule on production: deploy starts immediately.','dim');}}
+        else{j.st='running';j.t0=clock;log.say(`→ ${j.label}: queued, then picked up by a runner that long-polls GitHub (fresh VM per job on GitHub-hosted runners)`);
+          if(j.id==='prod')log.say('   OIDC: the job swaps its signed GitHub token for 15-minute cloud credentials. No cloud key is stored in secrets.','dim');}}});
+    draw();if(jobs.every(j=>!['queued','running'].includes(j.st))&&timer){timer();timer=null;}}
+  function start(){if(timer){timer();timer=null;}run++;jobs=mk();clock=0;billed=0;writeYaml();
+    log.say(`push to main → GitHub fires a "push" event → .github/workflows/ci.yml matches → workflow run #${run} created with 7 jobs (the matrix expands test into 3)`);
+    draw();timer=ctx.every(REDUCED?120:160,tick);}
+  function again(){const live=jobs&&jobs.some(j=>['queued','running','waiting'].includes(j.st));
+    if(live){if(conc){jobs.forEach(j=>{if(['queued','running','waiting'].includes(j.st))j.st='cancelled';});log.say(`New push while run #${run} is in progress: concurrency group "deploy-main" cancels it, so an older commit can never deploy after a newer one.`,'dim');}
+      else log.say(`New push while run #${run} is in progress, no concurrency group: both runs continue, and the older commit could reach production last.`,'bad');}
+    start();}
+  const apr=btn('Approve deployment',()=>{const j=jobs.find(x=>x.st==='waiting');if(!j)return;j.st='success';log.say('✓ Reviewer approved the production deployment','ok');tick();},'ghost');
+  const c1=chip('Dependency cache',()=>{cache=!cache;c1.classList.toggle('on',cache);writeYaml();},cache);
+  const c2=chip('Break a test',()=>{broken=!broken;c2.classList.toggle('on',broken);},broken);
+  const c3=chip('Required reviewer on production',()=>{approval=!approval;c3.classList.toggle('on',approval);writeYaml();},approval);
+  const c4=chip('Concurrency group',()=>{conc=!conc;c4.classList.toggle('on',conc);writeYaml();},conc);
+  const st=tabs(STR.map(x=>x[0]),i=>{strat=i;writeYaml();},strat);
+  host.append(h('div',{class:'note'},'Continuous integration checks every change automatically; continuous delivery ships the checked build. In GitHub this is a YAML workflow in .github/workflows that GitHub runs on runners when an event such as a push arrives. Set the options, then push a commit. Toggles apply to the next push.'),
+    h('div',{class:'row'},c1,c2,c3,c4),h('div',{class:'row'},h('span',{class:'note'},'Production rollout: '),st),
+    h('div',{class:'row'},btn('Push commit',start),btn('Push another commit now',again,'ghost'),apr),stage,rd,log,h('details',{},h('summary',{},'The workflow file for these settings'),yaml));
+  jobs=mk();clock=0;billed=0;writeYaml();draw();log.say('Press "Push commit" to start a workflow run.','dim');
+};

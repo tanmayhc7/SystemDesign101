@@ -2024,6 +2024,97 @@ DEMOS.router=function(host){
   host.append(h('div',{class:'note'},'An LLM gateway sits between every app and every model: one API, auth, token quotas, caching, routing, failover and cost tracking. Tune the policy and watch cost, quality and latency move.'),s1.el,s2.el,s3.el,h('div',{class:'row'},c1,c2),bars,rd,tip);calc();
 };
 
+/* 10. CI/CD pipeline as GitHub Actions runs it */
+DEMOS.cicd=function(host,o,ctx){
+  let cache=true,broken=false,approval=true,conc=true,strat=2,run=0;let jobs,clock,timer=null,billed;
+  const log=logbox();const rd=readout();const stage=h('div',{class:'stepper'});const yaml=h('pre',{class:'log',style:'max-height:300px;white-space:pre;font-size:12px'});
+  const STR=[['Rolling',90,'Replace instances a few at a time behind the load balancer.'],['Blue-green',60,'Start the new version beside the old one, then switch traffic in one step.'],['Canary',150,'Send 5% of traffic to the new version, watch error rates, then go to 100%.']];
+  function mk(){const t=cache?60:150;return [
+    {id:'lint',label:'lint',col:0,row:1,dur:20,needs:[]},
+    {id:'t311',label:'test (3.11)',col:1,row:0,dur:t,needs:['lint']},
+    {id:'t312',label:'test (3.12)',col:1,row:1,dur:t,needs:['lint'],fail:broken},
+    {id:'t313',label:'test (3.13)',col:1,row:2,dur:t,needs:['lint']},
+    {id:'build',label:'build image',col:2,row:1,dur:cache?50:120,needs:['t311','t312','t313']},
+    {id:'stg',label:'deploy staging',col:3,row:1,dur:40,needs:['build']},
+    {id:'appr',label:'approval',col:4,row:1,dur:0,needs:['stg'],gate:true},
+    {id:'prod',label:STR[strat][0].toLowerCase()+' to prod',col:5,row:1,dur:STR[strat][1],needs:['appr']}].map(j=>Object.assign(j,{st:'queued',t0:0}));}
+  function writeYaml(){yaml.textContent=`# .github/workflows/ci.yml
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+${conc?`concurrency:
+  group: deploy-\${{ github.ref }}
+  cancel-in-progress: true
+`:''}permissions: { contents: read, id-token: write }
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps: [ {uses: actions/checkout@v4}, {run: ruff check .} ]
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy: { matrix: { python: ["3.11", "3.12", "3.13"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: \${{ matrix.python }}${cache?`, cache: pip`:''} }
+      - run: pytest
+  build:
+    needs: test
+    steps: [ ..., {run: docker build -t app:\${{ github.sha }} .}, push to registry ]
+  deploy-staging:
+    needs: build
+    environment: staging
+  deploy-prod:
+    needs: deploy-staging
+    if: github.ref == 'refs/heads/main'
+    environment: production${approval?'   # required reviewers set in repo settings':''}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4   # OIDC, no stored keys
+      - run: ./deploy.sh --strategy ${STR[strat][0].toLowerCase()}`;}
+  const col={queued:'var(--line)',running:'var(--accent)',success:'var(--go)',failed:'var(--bad)',skipped:'var(--line)',waiting:'var(--warn)',cancelled:'var(--line)'};
+  function draw(){const W=720,H=190,s=svgBox(W,H);const X=c=>8+c*120,Y=r=>18+r*58;
+    jobs.forEach(j=>j.needs.forEach(n=>{const p=jobs.find(x=>x.id===n);s.append(sv('path',{d:`M${X(p.col)+100} ${Y(p.row)+20} C${X(p.col)+112} ${Y(p.row)+20},${X(j.col)-12} ${Y(j.row)+20},${X(j.col)} ${Y(j.row)+20}`,fill:'none',stroke:'var(--line)','stroke-width':1.5}));}));
+    jobs.forEach(j=>{const g=sv('g',{});const done=j.st==='running'&&j.dur?Math.min(1,(clock-j.t0)/j.dur):0;
+      g.append(sv('rect',{x:X(j.col),y:Y(j.row),width:100,height:40,rx:8,fill:'var(--surface)',stroke:col[j.st],'stroke-width':j.st==='queued'||j.st==='skipped'||j.st==='cancelled'?1.5:3,'stroke-dasharray':j.st==='skipped'||j.st==='cancelled'?'4 3':'none'}));
+      if(done)g.append(sv('rect',{x:X(j.col)+4,y:Y(j.row)+33,width:92*done,height:3,rx:1.5,fill:'var(--accent)'}));
+      g.append(sv('text',{x:X(j.col)+50,y:Y(j.row)+17,'text-anchor':'middle','font-size':11.5,'font-weight':600,fill:'var(--ink)'},j.label),sv('text',{x:X(j.col)+50,y:Y(j.row)+30,'text-anchor':'middle','font-size':10.5,fill:'var(--ink)'},j.st));s.append(g);});
+    stage.textContent='';stage.append(s);
+    const term=jobs.every(j=>['success','failed','skipped','cancelled'].includes(j.st));
+    rd.set(`Run #${run} · wall clock ${Math.round(clock)} s · runner time billed ${Math.round(billed/60*10)/10} min${term?(jobs.some(j=>j.st==='failed')?' · FAILED: nothing reached production':' · deployed'):''}`);
+    apr.disabled=!jobs.some(j=>j.st==='waiting');}
+  function tick(){const step=REDUCED?40:10;clock+=step;
+    jobs.forEach(j=>{if(j.st==='running'){billed+=step;if(clock-j.t0>=j.dur||(j.fail&&clock-j.t0>=j.dur*0.6)){if(j.fail){j.st='failed';log.say(`✗ ${j.label}: 1 test failed (test_checkout_total). Downstream jobs are skipped; the PR check turns red.`,'bad');}else{j.st='success';
+        if(j.id==='t311')log.say(cache?'✓ tests: pip cache restored from key setup-python-pip-<hash of requirements.txt>':'✓ tests: no cache, every dependency downloaded again','ok');
+        if(j.id==='build')log.say(`✓ build: image app:${(9e5+run*7919).toString(16)} pushed to the registry; the same image goes to staging and prod`,'ok');
+        if(j.id==='stg')log.say('✓ staging: smoke tests pass on the staging URL','ok');
+        if(j.id==='prod'){log.say(`✓ production: ${STR[strat][2]}`,'ok');log.say('Deployment recorded on the commit and the environment page; rollback = re-run with the previous image tag.','dim');}}}}});
+    jobs.forEach(j=>{if(j.st!=='queued')return;const ns=j.needs.map(n=>jobs.find(x=>x.id===n).st);
+      if(ns.some(x=>['failed','skipped','cancelled'].includes(x))){j.st='skipped';return;}
+      if(ns.every(x=>x==='success')){if(j.gate){if(approval){j.st='waiting';log.say('⏸ deploy-prod waits: environment "production" needs a required reviewer. No runner is held while it waits.','dim');}else{j.st='success';log.say('No protection rule on production: deploy starts immediately.','dim');}}
+        else{j.st='running';j.t0=clock;log.say(`→ ${j.label}: queued, then picked up by a runner that long-polls GitHub (fresh VM per job on GitHub-hosted runners)`);
+          if(j.id==='prod')log.say('   OIDC: the job swaps its signed GitHub token for 15-minute cloud credentials. No cloud key is stored in secrets.','dim');}}});
+    draw();if(jobs.every(j=>!['queued','running'].includes(j.st))&&timer){timer();timer=null;}}
+  function start(){if(timer){timer();timer=null;}run++;jobs=mk();clock=0;billed=0;writeYaml();
+    log.say(`push to main → GitHub fires a "push" event → .github/workflows/ci.yml matches → workflow run #${run} created with 7 jobs (the matrix expands test into 3)`);
+    draw();timer=ctx.every(REDUCED?120:160,tick);}
+  function again(){const live=jobs&&jobs.some(j=>['queued','running','waiting'].includes(j.st));
+    if(live){if(conc){jobs.forEach(j=>{if(['queued','running','waiting'].includes(j.st))j.st='cancelled';});log.say(`New push while run #${run} is in progress: concurrency group "deploy-main" cancels it, so an older commit can never deploy after a newer one.`,'dim');}
+      else log.say(`New push while run #${run} is in progress, no concurrency group: both runs continue, and the older commit could reach production last.`,'bad');}
+    start();}
+  const apr=btn('Approve deployment',()=>{const j=jobs.find(x=>x.st==='waiting');if(!j)return;j.st='success';log.say('✓ Reviewer approved the production deployment','ok');tick();},'ghost');
+  const c1=chip('Dependency cache',()=>{cache=!cache;c1.classList.toggle('on',cache);writeYaml();},cache);
+  const c2=chip('Break a test',()=>{broken=!broken;c2.classList.toggle('on',broken);},broken);
+  const c3=chip('Required reviewer on production',()=>{approval=!approval;c3.classList.toggle('on',approval);writeYaml();},approval);
+  const c4=chip('Concurrency group',()=>{conc=!conc;c4.classList.toggle('on',conc);writeYaml();},conc);
+  const st=tabs(STR.map(x=>x[0]),i=>{strat=i;writeYaml();},strat);
+  host.append(h('div',{class:'note'},'Continuous integration checks every change automatically; continuous delivery ships the checked build. In GitHub this is a YAML workflow in .github/workflows that GitHub runs on runners when an event such as a push arrives. Set the options, then push a commit. Toggles apply to the next push.'),
+    h('div',{class:'row'},c1,c2,c3,c4),h('div',{class:'row'},h('span',{class:'note'},'Production rollout: '),st),
+    h('div',{class:'row'},btn('Push commit',start),btn('Push another commit now',again,'ghost'),apr),stage,rd,log,h('details',{},h('summary',{},'The workflow file for these settings'),yaml));
+  jobs=mk();clock=0;billed=0;writeYaml();draw();log.say('Press "Push commit" to start a workflow run.','dim');
+};
+
 /* ===== phases (all planned; only phase 0 has lessons so far) ===== */
 phase({name:'Core Concepts',sub:'The vocabulary every other topic builds on.',g:0,sec:'Core Concepts',pre:['How the web works (browser asks, server answers)','Percentages and powers of 10'],intro:'Nine ideas you will use in every design: how to grow, how to stay up, how to keep data balanced across machines, and what you give up when the network breaks.'});
 phase({name:'Networking Fundamentals',sub:'How bytes get from a browser to your servers.',g:0,sec:'Networking Fundamentals',pre:['Phase 0: latency and availability'],intro:'Eight ideas that explain how a request travels: the layers, addresses, names, middlemen, the web protocol, the two transports, how traffic is spread out, and how damage is noticed.'});
@@ -3357,7 +3448,7 @@ PHASES[6].iq=[
 ];
 
 /* ===== Phase 7 lessons: Architectural Patterns ===== */
-lesson(7,{key:'Client-Server Architecture',short:'Client-Server',tag:'Patterns 1 of 5',title:'Client-server: who asks and who answers',
+lesson(7,{key:'Client-Server Architecture',short:'Client-Server',tag:'Patterns 1 of 6',title:'Client-server: who asks and who answers',
   lead:'In client-server architecture, clients (browsers, phone apps, other programs) send requests and servers answer them. Data and core logic live on servers you control, so many clients can share them safely. Almost every web system is built on this shape, usually split into tiers.',
   more:['Tiers separate concerns. A two-tier system has clients talking straight to a database server. A three-tier system adds an application tier between them: presentation (the client), application logic (stateless servers), and data (databases and storage). Larger systems add more layers, such as a CDN, an API gateway, caches and background workers, but the idea is the same: each tier has one job and can scale on its own.',
     'The most important design rule for the application tier is to keep servers stateless. If a server keeps a user\'s session in its own memory, every request from that user must reach the same server (sticky sessions), and losing that server logs the user out. If state lives in a shared store (a database, Redis, or a signed token held by the client), any server can answer any request, so you can add, remove and restart servers freely behind a load balancer.',
@@ -3368,7 +3459,7 @@ lesson(7,{key:'Client-Server Architecture',short:'Client-Server',tag:'Patterns 1
         {q:'Why must the server validate input even if the client app already does?',o:['It doesn\'t need to','Clients can be modified or bypassed, so the server is the only trustworthy place to enforce rules','Validation is faster on servers'],a:1,why:'Anyone can call your API directly. Client-side checks are for user experience, not security.',hint:'Who controls the client?'}],
   terms:[['Tier','A layer of the system with one responsibility, such as presentation, logic or data.'],['Stateless server','A server that keeps no per-user data between requests.'],['Sticky session','Routing a user to the same server every time.'],['Thick client','A client that runs much of the application logic itself.']]});
 
-lesson(7,{key:'Microservices Architecture',short:'Microservices',tag:'Patterns 2 of 5',title:'Microservices: independent services, independent teams',
+lesson(7,{key:'Microservices Architecture',short:'Microservices',tag:'Patterns 2 of 6',title:'Microservices: independent services, independent teams',
   lead:'A microservices architecture splits an application into small services, each owning one business capability and its own data, deployed independently and talking over the network. The main benefit is organisational: teams can build, deploy and scale their part without waiting for everyone else.',
   more:['The alternative is a monolith: one codebase and one deployable. Monoliths are simple to build, test, debug and run, and they are the right start for most products. They become painful when many teams share them: deploys queue up, a bug in one module can take down everything, and the whole thing scales as one unit. A modular monolith keeps one deployable but enforces strict module boundaries (separate packages, no shared tables, explicit interfaces). It captures much of the benefit and is the natural stepping stone, because well-bounded modules can later be extracted into services.',
     'Microservices move complexity from the code to the network and operations. Each request may cross several services, adding latency and multiplying failure points (five services at 99.9% each give about 99.5% for the chain). You need service discovery, timeouts, retries and circuit breakers, tracing, per-service pipelines and monitoring, and a way to keep data consistent across services that no longer share a database (events, sagas, the outbox pattern). Hexagonal architecture (ports and adapters) helps inside each service: business logic sits in the middle and talks to databases, queues and APIs only through interfaces, so infrastructure can change without rewriting the logic.',
@@ -3379,7 +3470,7 @@ lesson(7,{key:'Microservices Architecture',short:'Microservices',tag:'Patterns 2
         {q:'Three "microservices" share one database schema and must always be deployed together. What is this called?',o:['A modular monolith','A distributed monolith: the costs of microservices without their independence','Serverless'],a:1,why:'Shared data and lockstep deploys remove independence while keeping the network costs.',hint:'Can any of them change alone?'}],
   terms:[['Monolith','One codebase deployed as a single unit.'],['Modular monolith','A monolith with strictly enforced internal module boundaries.'],['Bounded context','The part of the domain one service owns, with its own model and data.'],['Hexagonal architecture','Business logic in the centre, infrastructure behind ports and adapters.']]});
 
-lesson(7,{key:'Serverless Architecture',short:'Serverless',tag:'Patterns 3 of 5',title:'Serverless: run code without managing servers',
+lesson(7,{key:'Serverless Architecture',short:'Serverless',tag:'Patterns 3 of 6',title:'Serverless: run code without managing servers',
   lead:'In a serverless architecture you write functions or containers, and the cloud provider runs them on demand, scales them automatically (down to zero), and bills you per request and execution time. You do not manage machines, operating systems or capacity, though servers still exist.',
   more:['Functions as a service (AWS Lambda, Google Cloud Functions, Azure Functions) run your code in response to events: an HTTP request through an API gateway, a file landing in storage, a message on a queue, a schedule. Serverless also covers managed back ends you use without running servers: databases like DynamoDB, queues, object storage, authentication. A typical serverless app is a set of small functions glued together by these managed services and events.',
     'It shines for spiky, unpredictable or low traffic, event processing, scheduled jobs and glue code: you pay nothing when idle and scale instantly with demand, with very little operations work. The costs: cold starts (a new instance must start before handling its first request, adding from tens of milliseconds to seconds), limits on run time, memory and package size, per-request pricing that becomes expensive at high steady volume, harder local testing and debugging, and some lock-in to one provider\'s services.',
@@ -3390,7 +3481,7 @@ lesson(7,{key:'Serverless Architecture',short:'Serverless',tag:'Patterns 3 of 5'
         {q:'After moving an API to functions, the relational database runs out of connections at peak. Why?',o:['Functions cannot use databases','Each of many concurrent function instances opens its own connections','The API gateway is misconfigured'],a:1,why:'Serverless scales out to many instances quickly. Use a connection pooler or proxy, or a database designed for many short connections.',hint:'Count the instances at peak.'}],
   terms:[['FaaS','Functions as a service: code run on demand by the provider.'],['Cold start','Delay while a new function instance starts.'],['Scale to zero','No running instances, and no cost, when idle.'],['BaaS','Back end as a service: managed databases, auth, storage.']]});
 
-lesson(7,{key:'Event-Driven Architecture',short:'Event-Driven',tag:'Patterns 4 of 5',title:'Event-driven architecture: systems that react to what happened',
+lesson(7,{key:'Event-Driven Architecture',short:'Event-Driven',tag:'Patterns 4 of 6',title:'Event-driven architecture: systems that react to what happened',
   lead:'In an event-driven architecture, services communicate mainly by publishing events (facts such as OrderPlaced or PaymentFailed) and reacting to events from others, instead of calling each other directly. Producers do not know who listens, so services are loosely coupled and new behaviour can be added by adding a consumer.',
   more:['Events flow through a broker (Kafka, a cloud event bus, a message queue). This gives you the strengths covered in Phase 5: resilience to slow or failed consumers, easy fan-out, buffering of spikes, and replay. It changes how you handle business transactions that span services. Without a shared database there is no single transaction, so a multi-step process like "reserve stock, charge, ship" becomes a saga: a series of local transactions, each with a compensating action (release stock, refund) run if a later step fails. Choreography lets each service react to the previous event; orchestration uses a coordinator that calls each step and tracks state, which is easier to follow and monitor.',
     'Two related patterns often come with it. Event sourcing stores the full history of changes as immutable events and derives current state by replaying them, giving an audit trail and the ability to rebuild state as of any time. CQRS (command query responsibility segregation) separates the write model from read models: commands change state and emit events, and read models (views shaped for each screen or query) are built from those events. Read models scale independently but lag behind writes.',
@@ -3401,7 +3492,7 @@ lesson(7,{key:'Event-Driven Architecture',short:'Event-Driven',tag:'Patterns 4 o
         {q:'What is the main trade-off of CQRS read models?',o:['They cannot be indexed','They can lag behind the write side, so reads may be briefly stale','They require a monolith'],a:1,why:'Read models are updated from events after the write commits, so there is a delay.',hint:'When does the read side learn about a change?'}],
   terms:[['Saga','A multi-step business transaction made of local transactions plus compensations.'],['Compensating action','A step that semantically undoes an earlier step.'],['Event sourcing','Storing state as a sequence of events.'],['CQRS','Separating the write model from read models.']]});
 
-lesson(7,{key:'Peer-to-Peer (P2P) Architecture',short:'P2P',tag:'Patterns 5 of 5',title:'Peer-to-peer: every node is both client and server',
+lesson(7,{key:'Peer-to-Peer (P2P) Architecture',short:'P2P',tag:'Patterns 5 of 6',title:'Peer-to-peer: every node is both client and server',
   lead:'In a peer-to-peer system, participants (peers) both use and provide resources: each downloads from others and uploads to others. There is no central server doing all the work, so capacity grows as more peers join. BitTorrent, blockchains, some video calling and content delivery systems, and IPFS are built this way.',
   more:['The scaling property is the reason to choose it. Distributing a large file from one server takes time proportional to the number of downloaders, because the server must upload every copy. In P2P, each peer that has part of the file uploads it to others, so total upload capacity grows with the number of peers and distribution time levels off. BitTorrent splits files into pieces, fetches rarest pieces first, and rewards peers that upload (tit-for-tat).',
     'Peers must find each other and the data. Some systems use a central tracker or index (simple but a single point of failure); fully decentralised ones use a distributed hash table (DHT) such as Kademlia, which maps keys to peers using consistent-hashing-like ideas and finds anything in about log N hops. Peers behind home routers need NAT traversal (STUN, TURN relays) to connect directly, which is also how WebRTC video calls connect.',
@@ -3480,6 +3571,26 @@ PHASES[7].iq=[
  {q:'Your organisation migrated to 200 microservices and now has slower delivery and more incidents than before. Diagnose and present a recovery plan.',lvl:'Staff+',cover:['Symptoms of a distributed monolith: lockstep deploys, shared databases, chatty synchronous chains, unclear ownership.','Measure coupling: co-change analysis, call graphs from tracing, incident attribution.','Consolidate services along bounded contexts; move integration to events; add resilience patterns.','Invest in the platform and paved roads; define service ownership and SLOs.','Communicate the plan as reducing complexity, with metrics (lead time, change failure rate, MTTR).'],pitfalls:['Adding more services or tooling without fixing boundaries.']},
  {q:'Design an architecture that combines several patterns for a ride-hailing platform, and justify each choice.',lvl:'Staff+',cover:['Client-server mobile apps with BFFs; stateless API tier.','Microservices by domain: riders, drivers, matching, pricing, trips, payments.','Event-driven integration: trip lifecycle events through Kafka; sagas for trip payment; CQRS read models for trip history.','Serverless for spiky back-office jobs (receipts, document processing).','Real-time location via WebSockets and in-memory geo indexes; P2P not suitable except possibly in-call media.','Consistency where money moves, eventual consistency elsewhere.'],pitfalls:['Using one pattern everywhere.']}
 ];
+
+/* Extra lesson (not in the source repo): CI/CD, as GitHub Actions implements it */
+lesson(7,{key:'CI/CD Pipelines (GitHub Actions)',short:'CI/CD',tag:'Patterns 6 of 6',title:'CI/CD pipelines, the GitHub Actions way',
+  lead:'Continuous integration (CI) builds and tests every change automatically, so a broken change is caught minutes after it is pushed. Continuous delivery or deployment (CD) takes the build that passed and releases it through staging to production with as little manual work as possible. In GitHub, both are YAML workflows in .github/workflows that run on runners when repository events happen.',
+  more:['How GitHub Actions is put together: an event (push, pull request, tag, schedule, manual dispatch) matches the "on:" section of a workflow file and creates a workflow run. The run is made of jobs, which form a graph through "needs:"; jobs without dependencies run in parallel, and a matrix fans one job out into many (one per Python version, say). Each job is queued until a runner with matching "runs-on" labels picks it up. GitHub-hosted runners are a fresh virtual machine per job that is thrown away afterwards; self-hosted runners are your own machines running the open-source runner agent, which long-polls GitHub over HTTPS, so no inbound firewall hole is needed. Inside a job, steps run in order: shell commands or reusable actions such as actions/checkout.',
+    'The CD half is where GitHub adds safety features. Build once, tag the image with the commit SHA, and promote that same artifact from staging to production. Environments hold their own secrets and protection rules (required reviewers, wait timers, which branches may deploy); a job that targets a protected environment pauses until approved. OpenID Connect lets a job swap a short-lived signed GitHub token for short-lived cloud credentials, so no long-lived cloud keys sit in secrets. Concurrency groups cancel or queue older runs so an older commit cannot deploy after a newer one. Dependency caching and artifacts move files between runs and jobs, since each job starts on a clean machine.'],
+  demo:'cicd',
+  takeaway:'CI tests every change; CD promotes one immutable build through environments. In GitHub: events trigger workflows, jobs form a graph and run on runners, environments gate production, OIDC replaces stored cloud keys, and concurrency groups keep deploys in order.',
+  pre:['Microservices Architecture','Event-Driven Architecture','Idempotency'],
+  quiz:[{q:'Why build the container image once and promote it from staging to production, instead of building again for production?',o:['Builds are expensive','So production runs exactly the bits that passed staging, and rollback is redeploying an earlier tag','GitHub requires it'],a:1,why:'Rebuilding can pull different dependencies; an immutable artifact tagged by commit SHA is reproducible.',hint:'Same bits everywhere.'},
+        {q:'Two pushes land on main a minute apart, and the first run is slower. What stops the older commit from deploying last?',o:['Nothing; that is expected','A concurrency group on the deploy job, which cancels or queues the older run','Running fewer tests'],a:1,why:'concurrency: group plus cancel-in-progress (or queueing) keeps one deploy per group at a time, newest wins.',hint:'One deploy per branch at a time.'}],
+  terms:[['Workflow','A YAML file in .github/workflows describing jobs triggered by events.'],['Runner','A machine that executes jobs: GitHub-hosted (fresh VM) or self-hosted.'],['Environment','A deploy target with its own secrets and protection rules, such as required reviewers.']]});
+enrich('CI/CD Pipelines (GitHub Actions)',[
+  {h:'Anatomy of a workflow',ul:['on: the events that start it (push, pull_request, release, schedule, workflow_dispatch).','jobs: each runs on its own runner; needs: builds the dependency graph; if: adds conditions.','strategy.matrix: one job definition expanded across versions or platforms (at most 256 jobs per run).','steps: shell commands or actions (reusable units, pinned to a version or commit SHA).']},
+  {h:'Runners',ul:['GitHub-hosted: clean VM per job, destroyed afterwards; jobs can run up to 6 hours.','Self-hosted: your machines run the runner agent, which long-polls GitHub over HTTPS for work.','Labels and groups route jobs to the right machines (GPU, ARM, private network).','Ephemeral self-hosted runners take one job each; Actions Runner Controller autoscales them on Kubernetes.']},
+  {h:'Delivery and safety',ul:['Environments: per-environment secrets, required reviewers, wait timers, branch rules.','OIDC: permissions id-token: write; the cloud role trusts only this repository and environment.','Least-privilege GITHUB_TOKEN via permissions:; pin third-party actions to a commit SHA.','Pull requests from forks get no secrets; treat workflow files as production code with reviews.']},
+  {h:'Speed and cost',ul:['Cache dependencies keyed by a hash of the lock file; up to 10 GB per repository.','Artifacts pass build outputs between jobs and keep test reports.','Path filters and concurrency cancel unnecessary runs.','Split slow test suites across matrix shards; reuse workflows across repositories.']}],
+  [{q:'Explain the difference between continuous integration, continuous delivery and continuous deployment.',lvl:'Mid',cover:['CI: build and test every change on a shared branch automatically.','Delivery: every passing build is releasable; production release may need a click.','Deployment: every passing build goes to production automatically, gated by checks.'],pitfalls:['Treating CI/CD as just "a build server".']},
+   {q:'Design the GitHub Actions pipeline for a web service with staging and production on AWS.',cover:['PR workflow: lint, matrix tests, required status checks before merge.','Main workflow: build image once tagged by SHA, push, deploy staging, smoke test, deploy production through a protected environment.','OIDC to AWS with a role scoped to repo and environment; concurrency group per environment.','Canary or blue-green rollout with automatic rollback on error rates.'],pitfalls:['Long-lived AWS keys in repository secrets.']},
+   {q:'Your organisation has 800 repositories with copy-pasted workflows, slow builds and leaked-secret incidents. What do you change?',lvl:'Staff+',cover:['Reusable workflows and required workflows owned by a platform team; versioned like code.','Org policies: allowed actions list, SHA pinning, default read-only token, OIDC everywhere.','Self-hosted autoscaling runners for heavy builds, with ephemeral isolation; remote build caches.','Metrics: queue time, duration, flaky-test rate, cost per repo; migration plan and owners.'],pitfalls:['Fixing one repository at a time.']}]);
 
 /* ===== Phase 8 lessons: System Design Tradeoffs ===== */
 const pk=(prompt,options,rounds)=>({prompt,options:options.map(([id,name,desc])=>({id,name,desc})),rounds:rounds.map(([s,a,why])=>({s,a,why}))});
@@ -4904,6 +5015,26 @@ P(12,{key:'Design a Stock Exchange',short:'Stock Exchange',
   iq:[{q:'Implement an order book with price-time priority.',lvl:'Mid',cover:['Data structures; matching logic.'],pitfalls:['Sorting all orders per event.']},
    {q:'Design the exchange architecture for determinism and failover.',cover:['Gateways, sequencer, matching, replicas.','Event log and replay.'],pitfalls:['A database at the core.']},
    {q:'Ensure fairness so no participant gets market data or order entry earlier than others.',lvl:'Staff+',cover:['Equal-length cables and colocation policies.','Multicast with simultaneous delivery; latency equalisation.','Auditing and monitoring.'],pitfalls:['Ignoring physical network fairness.']}]});
+P(12,{key:'Design a CI/CD Platform like GitHub Actions',short:'CI/CD Platform',
+  lead:'Design the system behind GitHub Actions: repository events trigger workflows defined in YAML, workflows expand into a graph of jobs, jobs run on isolated runners (hosted VMs or customers\' own machines), and logs, artifacts, caches, secrets and deployment approvals are handled along the way, for millions of repositories.',
+  more:['How to approach it: separate the control plane from the execution plane. The control plane receives events, parses workflow files, plans the job graph, stores run state and schedules jobs. The execution plane is the runner fleet that actually executes code. Clarify early that customer code is untrusted, so every hosted job runs in a fresh, throwaway VM, and that runners pull work (long polling over HTTPS) rather than being pushed to, which is how self-hosted runners behind firewalls work.',
+    'The hard parts: absorbing event bursts (a busy monorepo, or everyone pushing at 9 am) with queues and per-account concurrency limits; keeping a warm pool of VMs so jobs start in seconds; streaming live logs from thousands of runners; storing artifacts and caches cheaply in object storage with retention rules; injecting secrets only into the jobs allowed to see them (never into fork pull requests); and pausing runs at environment approvals for days without holding any machine.'],
+  clarify:[['Hosted runners only, or self-hosted too?','Both. Self-hosted runners sit in customer networks and can only make outbound connections.'],['Scale?','Assume 20 million jobs a day, peaks 5x the average, average job 8 minutes.'],['Isolation?','Untrusted code from millions of accounts: one fresh VM per hosted job.'],['Features in scope?','Triggers, job graph and matrix, logs, artifacts and cache, secrets, environments with approvals.']],
+  est:null,noest:'20 million jobs a day at 8 minutes each is 160 million runner-minutes, about 110,000 jobs running at any moment on average and over 500,000 at a 5x peak, each needing its own VM. That is why warm pools, fast VM boot and per-account concurrency limits matter more than the request rate, which is only a few hundred job starts a second.',
+  build:B(['Webhook or event ingestion into a durable queue | Absorbs bursts and never loses a push.','Workflow service that parses YAML at the event commit and plans a job graph | Matrix expansion, needs: dependencies, conditions.','Run state store (jobs, statuses, attempts) with a scheduler | Dispatches ready jobs, retries, timeouts, cancellation.','Job queues per runner label, pulled by runners via long polling | Works through customer firewalls; runners only connect outbound.','Hosted fleet: warm pool of single-use VMs, autoscaled per OS and size | Fast starts with full isolation between customers.','Log streaming service plus object storage for artifacts and caches | Live logs, cheap retention, cache keys per branch.','Secrets and OIDC token service, environment protection rules | Credentials only for allowed jobs; approvals pause runs.'],['Reuse one VM for jobs from different customers | One job could read another customer\'s code and secrets.','Push jobs to runners over inbound connections | Self-hosted runners behind firewalls cannot accept them.','Keep a runner reserved while a run waits for approval | Approvals can take days; free the machine and resume from state.']),
+  flow:{actors:['Repo','Event queue','Workflow svc','Scheduler','Runner'],steps:[{f:0,t:1,m:'push event (sha abc1)',n:'The event is stored durably first; GitHub limits how fast one repository can trigger runs.'},{f:1,t:2,m:'find matching workflows',n:'Workflow files are read at commit abc1, so the definition is versioned with the code.'},{f:2,t:3,m:'run: 6 jobs, graph + matrix',n:'Jobs with no needs: become ready; the rest wait on their dependencies.'},{f:4,t:3,m:'long poll: any job for "ubuntu-latest"?',n:'Runners hold a request open for about 50 seconds and reconnect; outbound HTTPS only.'},{f:3,t:4,m:'job + scoped token + secrets',r:1,n:'The token is limited to this repository and job; secrets are masked in logs.'},{f:4,t:3,m:'step status + log chunks',n:'Logs stream live; artifacts and caches upload directly to blob storage.'},{f:3,t:3,m:'next ready jobs / pause at approval',n:'A protected environment pauses the run with no runner held until a reviewer approves.'}]},
+  takeaway:'Durable event intake, YAML planned into a job graph, a scheduler over a run-state store, label-based queues that runners pull from, single-use VMs from warm pools, object storage for logs, artifacts and caches, and scoped secrets with approval gates.',
+  pre:['CI/CD Pipelines (GitHub Actions)','Design Distributed Job Scheduler','Design Code Deployment System'],
+  quiz:[{q:'Why do runners pull jobs by long polling instead of the platform pushing jobs to them?',o:['Polling is faster','Self-hosted runners sit behind firewalls and can only make outbound connections; pulling also lets idle runners claim work','Push is not possible over HTTP'],a:1,why:'Outbound-only HTTPS works through corporate networks, and a runner only asks for work when it is free.',hint:'Who can open a connection to whom?'},
+        {q:'A run waits three days for a production approval. What should it hold?',o:['A reserved runner VM','Only its state in the run store; a runner is assigned when the approved job becomes ready','An open WebSocket'],a:1,why:'Approval is a state transition, not a running process.',hint:'Same idea as paused agent runs.'}],
+  terms:[['Control plane','Services that plan and track runs.'],['Execution plane','The runner fleet that executes jobs.'],['Warm pool','Pre-booted VMs waiting for jobs.']],
+  deep:[{h:'API and data model',ul:['workflow_runs(id, repo, workflow, event, sha, status, attempt).','jobs(id, run_id, name, needs, matrix_values, runs_on, status, runner_id, started, finished).','steps and log chunk indexes per job; artifacts and cache entries with keys, sizes and expiry.','APIs: list runs, re-run failed jobs, cancel, approve environment, download logs and artifacts.']},
+   {h:'Scheduling',ul:['Event to run: parse YAML at the commit, evaluate filters (branches, paths), expand matrix.','Ready jobs go to queues keyed by runner labels and account; fair share and per-account concurrency caps.','Job assigned to a polling runner with a lease; if it does not start or heartbeat, re-queue.','Concurrency groups: cancel or queue older runs in the same group.']},
+   {h:'Runners and isolation',ul:['Hosted: single-use VMs from warm pools per image (Linux, Windows, macOS); destroyed after the job.','Image pipeline bakes common tools so jobs start fast; pools sized by forecast per region.','Self-hosted: agent long-polls; ephemeral mode takes one job and deregisters.','Network egress from hosted VMs is monitored for abuse (crypto mining, spam).']},
+   {h:'Data and security',ul:['Logs: chunks streamed to a log service, then compacted to object storage.','Artifacts and caches in blob storage with retention and per-repository quotas.','Secrets encrypted at rest, decrypted only for allowed jobs, masked in output; none for fork PRs.','OIDC issuer signs per-job tokens with repository, branch and environment claims.']}],
+  iq:[{q:'Design a basic CI service that runs tests on every pull request and reports status.',lvl:'Mid',cover:['Webhook, queue, worker containers, status API back to the code host.','Logs storage; retries; timeouts.','Isolation between builds.'],pitfalls:['Running builds on the web server.']},
+   {q:'Design GitHub Actions for 20 million jobs a day with hosted and self-hosted runners.',cover:['Control plane: events, workflow planning, run store, scheduler, label queues.','Execution plane: warm single-use VM pools, long-polling runners.','Logs, artifacts, caches in object storage; secrets, OIDC, environments.'],pitfalls:['Shared VMs between customers.']},
+   {q:'Queue times spike to 20 minutes every weekday at 9 am in one region. Diagnose and fix it.',lvl:'Staff+',cover:['Metrics: queue time by image, region, account; VM boot time; pool sizes.','Predictive pool scaling ahead of the daily peak; cross-region spillover where allowed.','Fair-share limits so a few large accounts cannot starve others; priority for paid tiers.','Longer-term: faster boot (snapshots), lighter images, capacity planning.'],pitfalls:['Only adding machines after the queue builds.']}]});
 tagTier(12,'Hard');
 
 /* ===== Phase 13 lessons: AI System Design (1 to 5) ===== */
