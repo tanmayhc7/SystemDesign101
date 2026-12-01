@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>sysDesign101</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20x%3D%221.5%22%20y%3D%221.5%22%20width%3D%2261%22%20height%3D%2261%22%20rx%3D%2216%22%20fill%3D%22%230E1B2E%22%20stroke%3D%22%23FFFFFF%22%20stroke-opacity%3D%22.14%22/%3E%3Cpath%20d%3D%22M47%2015H25a9%209%200%200%200-9%209a8%208%200%200%200%208%208h16a8%208%200%200%201%208%208a9%209%200%200%201-9%209H17%22%20fill%3D%22none%22%20stroke%3D%22%23FFD43B%22%20stroke-width%3D%227.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M8%2032H56%22%20stroke%3D%22%234C7DFF%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22/%3E%3Ccircle%20cx%3D%2247%22%20cy%3D%2215%22%20r%3D%225.5%22%20fill%3D%22%23fff%22%20stroke%3D%22%230E1B2E%22%20stroke-width%3D%223%22/%3E%3Crect%20x%3D%2224%22%20y%3D%2225.5%22%20width%3D%2216%22%20height%3D%2213%22%20rx%3D%226.5%22%20fill%3D%22%23fff%22%20stroke%3D%22%230E1B2E%22%20stroke-width%3D%223%22/%3E%3Ccircle%20cx%3D%2217%22%20cy%3D%2249%22%20r%3D%225.5%22%20fill%3D%22%23fff%22%20stroke%3D%22%230E1B2E%22%20stroke-width%3D%223%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,800..900&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 :root{color-scheme:light;
@@ -333,7 +334,14 @@ const root=document.getElementById('app');
 const siteName=document.title;
 function lessonHref(l){return '#/l/'+l.id;}
 function totals(){const d=LESSONS.filter(l=>S.done[l.id]).length;return {d,n:LESSONS.length};}
-function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'brand',href:'#/'},sv('svg',{viewBox:'0 0 34 34','aria-hidden':'true'},sv('circle',{cx:17,cy:17,r:13,fill:'none',stroke:'var(--ink)','stroke-width':4.5}),sv('rect',{x:1,y:12,width:32,height:10,rx:2,fill:'var(--accent)'})),siteName),
+function logoMark(){const s=sv('svg',{viewBox:'0 0 64 64','aria-hidden':'true'});
+  s.append(sv('rect',{x:1.5,y:1.5,width:61,height:61,rx:16,fill:'#0E1B2E',stroke:'#FFFFFF','stroke-opacity':.14}),
+    sv('path',{d:'M47 15H25a9 9 0 0 0-9 9a8 8 0 0 0 8 8h16a8 8 0 0 1 8 8a9 9 0 0 1-9 9H17',fill:'none',stroke:'#FFD43B','stroke-width':7.5,'stroke-linecap':'round','stroke-linejoin':'round'}),
+    sv('path',{d:'M8 32H56',stroke:'#4C7DFF','stroke-width':3,'stroke-linecap':'round'}),
+    sv('circle',{cx:47,cy:15,r:5.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}),
+    sv('rect',{x:24,y:25.5,width:16,height:13,rx:6.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}),
+    sv('circle',{cx:17,cy:49,r:5.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}));return s;}
+function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'brand',href:'#/'},logoMark(),siteName),
   h('div',{class:'nav'},h('a',{class:'pill',href:'#/prereq'},'Prerequisites'),h('a',{class:'pill',href:'#/library'},'Library'),h('a',{class:'pill',href:'#/about'},'Progress'),
   h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${S.streak} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
   h('button',{class:'pill',type:'button',onclick:()=>{const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);save();},'aria-label':'Toggle dark mode'},'Theme')));}

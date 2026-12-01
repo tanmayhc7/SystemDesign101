@@ -110,7 +110,14 @@ const root=document.getElementById('app');
 const siteName=document.title;
 function lessonHref(l){return '#/l/'+l.id;}
 function totals(){const d=LESSONS.filter(l=>S.done[l.id]).length;return {d,n:LESSONS.length};}
-function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'brand',href:'#/'},sv('svg',{viewBox:'0 0 34 34','aria-hidden':'true'},sv('circle',{cx:17,cy:17,r:13,fill:'none',stroke:'var(--ink)','stroke-width':4.5}),sv('rect',{x:1,y:12,width:32,height:10,rx:2,fill:'var(--accent)'})),siteName),
+function logoMark(){const s=sv('svg',{viewBox:'0 0 64 64','aria-hidden':'true'});
+  s.append(sv('rect',{x:1.5,y:1.5,width:61,height:61,rx:16,fill:'#0E1B2E',stroke:'#FFFFFF','stroke-opacity':.14}),
+    sv('path',{d:'M47 15H25a9 9 0 0 0-9 9a8 8 0 0 0 8 8h16a8 8 0 0 1 8 8a9 9 0 0 1-9 9H17',fill:'none',stroke:'#FFD43B','stroke-width':7.5,'stroke-linecap':'round','stroke-linejoin':'round'}),
+    sv('path',{d:'M8 32H56',stroke:'#4C7DFF','stroke-width':3,'stroke-linecap':'round'}),
+    sv('circle',{cx:47,cy:15,r:5.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}),
+    sv('rect',{x:24,y:25.5,width:16,height:13,rx:6.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}),
+    sv('circle',{cx:17,cy:49,r:5.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}));return s;}
+function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'brand',href:'#/'},logoMark(),siteName),
   h('div',{class:'nav'},h('a',{class:'pill',href:'#/prereq'},'Prerequisites'),h('a',{class:'pill',href:'#/library'},'Library'),h('a',{class:'pill',href:'#/about'},'Progress'),
   h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${S.streak} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
   h('button',{class:'pill',type:'button',onclick:()=>{const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);save();},'aria-label':'Toggle dark mode'},'Theme')));}
