@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.svg" width="96" alt="sysDesign101 logo: an S-shaped train route with three stations">
+
 # sysDesign101
 
 **Learn system design by riding the route: 15 lines, 151 stations, one interactive demo at every stop.**
