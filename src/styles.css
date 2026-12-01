@@ -191,3 +191,11 @@ table.t th{background:var(--well);font-weight:700}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .takeaway:empty{display:none}
 .badge.mid{background:transparent;color:var(--ink2);box-shadow:inset 0 0 0 1.5px var(--line)}
+
+.site-foot{max-width:1160px;margin:56px auto 8px;padding-top:18px;border-top:2px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.sib-label{font:600 .78rem var(--f-mono);color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
+.sibs{display:flex;flex-wrap:wrap;gap:12px}
+.sib{display:flex;flex-direction:column;gap:2px;padding:10px 16px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none;min-height:44px;transition:border-color .15s,transform .15s}
+.sib strong{font:700 .95rem var(--f-display)}.sib span{font-size:.82rem;color:var(--ink2)}
+.sib:hover{border-color:var(--accent);transform:translateY(-1px)}.sib:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sib{transition:none}.sib:hover{transform:none}}

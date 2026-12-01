@@ -121,7 +121,10 @@ function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'br
   h('div',{class:'nav'},h('a',{class:'pill',href:'#/prereq'},'Prerequisites'),h('a',{class:'pill',href:'#/library'},'Library'),h('a',{class:'pill',href:'#/about'},'Progress'),
   h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${S.streak} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
   h('button',{class:'pill',type:'button',onclick:()=>{const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);save();},'aria-label':'Toggle dark mode'},'Theme')));}
-function shell(...kids){clearTimers();root.textContent='';const w=h('div',{class:'wrap'},header(),...kids);root.append(w);window.scrollTo&&window.scrollTo(0,0);document.title=siteName;return w;}
+function footer(){const a=(href,name,desc)=>h('a',{class:'sib',href,target:'_blank',rel:'noopener'},h('strong',{},name),h('span',{},desc));
+  return h('footer',{class:'site-foot'},h('div',{class:'sib-label'},'More from the same author'),
+    h('div',{class:'sibs'},a('https://tanmayhc7.github.io/AlgoLingo/','AlgoLingo','Python and data structures, step by step'),a('https://tanmayhc7.github.io/bheja-frAI/','bheja-frAI','AI engineering from scratch')));}
+function shell(...kids){clearTimers();root.textContent='';const w=h('div',{class:'wrap'},header(),...kids);root.append(w,footer());window.scrollTo&&window.scrollTo(0,0);document.title=siteName;return w;}
 const gv=(i,k)=>`var(--g${GROUP(i)}${k||''})`;
 
 const ABBR=['Core Concepts','Networking','APIs','Databases','Caching','Async Messaging','Distributed Systems','Architecture Patterns','Tradeoffs','Interview Framework','Problems: Easy','Problems: Medium','Problems: Hard','AI Concepts','AI Problems'];
