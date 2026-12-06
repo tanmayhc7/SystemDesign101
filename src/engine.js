@@ -27,8 +27,13 @@ const STORE='sysdesign-from-scratch-v1';
 let S={done:{},xp:0,streak:0,last:'',theme:''};
 try{const raw=localStorage.getItem(STORE);if(raw)S=Object.assign(S,JSON.parse(raw));}catch(e){}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S));}catch(e){}}
-function today(){return new Date().toISOString().slice(0,10);}
-function bumpStreak(){const t=today();if(S.last===t)return;const y=new Date(Date.now()-864e5).toISOString().slice(0,10);S.streak=S.last===y?S.streak+1:1;S.last=t;}
+/* local calendar days, so a streak follows the learner's own midnight */
+function dayStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function today(){return dayStr(new Date());}
+function yesterday(){const d=new Date();d.setDate(d.getDate()-1);return dayStr(d);}
+function bumpStreak(){const t=today();if(S.last===t)return;S.streak=S.last===yesterday()?S.streak+1:1;S.last=t;}
+/* a streak only counts while it is alive: last activity today or yesterday */
+function liveStreak(){return S.last===today()||S.last===yesterday()?S.streak:0;}
 if(S.theme)document.documentElement.setAttribute('data-theme',S.theme);
 
 /* ===== data model ===== */
@@ -119,7 +124,7 @@ function logoMark(){const s=sv('svg',{viewBox:'0 0 64 64','aria-hidden':'true'})
     sv('circle',{cx:17,cy:49,r:5.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}));return s;}
 function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'brand',href:'#/'},logoMark(),siteName),
   h('div',{class:'nav'},h('a',{class:'pill',href:'#/prereq'},'Prerequisites'),h('a',{class:'pill',href:'#/library'},'Library'),h('a',{class:'pill',href:'#/about'},'Progress'),
-  h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${S.streak} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
+  h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${liveStreak()} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
   h('button',{class:'pill',type:'button',onclick:()=>{const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);save();},'aria-label':'Toggle dark mode'},'Theme')));}
 function footer(){const a=(href,name,desc)=>h('a',{class:'sib',href,target:'_blank',rel:'noopener'},h('strong',{},name),h('span',{},desc));
   return h('footer',{class:'site-foot'},h('div',{class:'sib-label'},'More from the same author'),
@@ -178,8 +183,8 @@ function viewHome(q){
     h('div',{class:'mission-progress'},h('div',{class:'mission-progress-label'},h('span',{},'Course readiness'),h('b',{},`${built}/${total} live`)),meter(total?100*built/total:0)),
     h('div',{class:'mission-foot'},h('span',{class:'status-dot','aria-hidden':'true'}),'Local-first · no account required')
   );
-  const sectionHead=h('div',{class:'section-head'},h('div',{},h('span',{class:'eyebrow'},'The learning route'),lh),h('span',{class:'section-note'},'13 lines · 1 library'));
-  function doSearch(){results.textContent='';const v=search.value.trim().toLowerCase();const hide=!!v;mapw.style.display=hide?'none':'';legend.style.display=hide?'none':'';lh.style.display=hide?'none':'';if(!v)return;const hits=LESSONS.filter(l=>(l.key+' '+(l.short||'')+' '+(l.lead||'')).toLowerCase().includes(v)).slice(0,30);if(!hits.length)results.append(h('p',{class:'note'},'No station matches. Try another word.'));hits.forEach(l=>results.append(lrow(l)));}
+  const sectionHead=h('div',{class:'section-head'},h('div',{},h('span',{class:'eyebrow'},'The learning route'),lh),h('span',{class:'section-note'},`${PHASES.length} lines · 1 library`));
+  function doSearch(){results.textContent='';const v=search.value.trim().toLowerCase();const hide=!!v;mapw.style.display=hide?'none':'';legend.style.display=hide?'none':'';sectionHead.style.display=hide?'none':'';if(!v)return;const hits=LESSONS.filter(l=>(l.key+' '+(l.short||'')+' '+(l.lead||'')).toLowerCase().includes(v)).slice(0,30);if(!hits.length)results.append(h('p',{class:'note'},'No station matches. Try another word.'));hits.forEach(l=>results.append(lrow(l)));}
   search.addEventListener('input',doSearch);
   shell(h('section',{class:'hero'},h('div',{class:'hero-copy'},h('span',{class:'eyebrow'},'Interactive field guide · System design 101'),h('h1',{},'Build intuition for the systems behind the internet.'),h('p',{},'Follow a visual route from core concepts to interview problems. Board a station, play with the demo, and learn by making trade-offs.'),
     h('div',{class:'row hero-actions'},h('a',{class:'btn',href:'#/p/0'},'Start Core Concepts'),h('a',{class:'btn ghost',href:'#/prereq'},'Check prerequisites')),
@@ -216,7 +221,7 @@ function viewLesson(id){const l=BYID[id];if(!l)return viewHome();const p=PHASES[
   const src=repoUrl[l.key];
   const links=h('div',{class:'row'});if(src)links.append(h('a',{class:'btn ghost small',href:src,target:'_blank',rel:'noopener noreferrer'},'Read the source article'));(l.links||[]).forEach(x=>links.append(h('a',{class:'btn ghost small',href:x[1],target:'_blank',rel:'noopener noreferrer'},x[0])));panel.append(links);
   if(l.terms&&l.terms.length)panel.append(h('table',{class:'t'},l.terms.map(t=>h('tr',{},h('th',{},t[0]),h('td',{},t[1])))));
-  panel.append(h('div',{class:'nextprev'},prev?h('a',{class:'btn ghost',href:lessonHref(prev)},'Back: '+(prev.short||prev.key)):h('span'),next?h('a',{class:'btn',href:lessonHref(next)},'Next: '+(next.short||next.key)):h('a',{class:'btn',href:'#/p/'+Math.min(l.phase+1,PHASES.length-1)},'Next phase')));
+  panel.append(h('div',{class:'nextprev'},prev?h('a',{class:'btn ghost',href:lessonHref(prev)},'Back: '+(prev.short||prev.key)):h('span'),next?h('a',{class:'btn',href:lessonHref(next)},'Next: '+(next.short||next.key)):l.phase<PHASES.length-1?h('a',{class:'btn',href:'#/p/'+(l.phase+1)},'Next phase'):h('a',{class:'btn',href:'#/library'},'Library')));
 }
 function quizEl(l){const box=h('div',{class:'quiz'});const banner=h('div');const qs=l.quiz||[];const ok=new Array(qs.length).fill(false);const first=new Array(qs.length).fill(true);
   box.append(h('h3',{},'Check yourself'));
@@ -248,9 +253,9 @@ function viewLibrary(){
     ));
 }
 function viewAbout(){
-  const ta=h('textarea',{rows:6,style:'width:100%;font:13px var(--f-mono);border-radius:10px;border:1px solid var(--line);padding:10px;background:var(--surface);color:var(--ink)','aria-label':'Progress JSON'});const msg=h('div',{class:'note'});
+  const ta=h('textarea',{rows:6,style:'width:100%;font:13px var(--f-mono);border-radius:10px;border:1px solid var(--line);padding:10px;background:var(--surface);color:var(--ink)','aria-label':'Progress JSON'});const msg=h('div',{class:'note',id:'progress-msg'});
   shell(h('div',{class:'panel'},h('div',{class:'crumbs'},h('a',{href:'#/'},'Home'),' / Progress'),h('h2',{},'Your progress'),h('p',{class:'lead'},'Progress is saved in this browser only. Download it as JSON to move devices or back it up, and load it back here.'),
-    h('div',{class:'row'},btn('Download progress',()=>{const b=new Blob([JSON.stringify({version:1,xp:S.xp,streak:S.streak,done:S.done},null,1)],{type:'application/json'});const a=h('a',{href:URL.createObjectURL(b),download:'system-design-progress.json'});document.body.append(a);a.click();a.remove();}),btn('Load from box below',()=>{try{const j=JSON.parse(ta.value);S.done=j.done||{};S.xp=j.xp||0;S.streak=j.streak||0;save();msg.textContent='Loaded.';}catch(e){msg.textContent='That is not valid progress JSON.';}},'ghost'),btn('Reset everything',()=>{if(confirm('Erase all progress?')){S.done={};S.xp=0;S.streak=0;S.last='';save();route();}},'danger')),ta,msg,
+    h('div',{class:'row'},btn('Download progress',()=>{const b=new Blob([JSON.stringify({version:2,xp:S.xp,streak:S.streak,last:S.last,done:S.done,pq:S.pq||{}},null,1)],{type:'application/json'});const a=h('a',{href:URL.createObjectURL(b),download:'system-design-progress.json'});document.body.append(a);a.click();a.remove();}),btn('Load from box below',()=>{let j;try{j=JSON.parse(ta.value);}catch(e){j=null;}const obj=x=>x!=null&&typeof x==='object'&&!Array.isArray(x);if(!obj(j)||!obj(j.done)){msg.textContent='That is not valid progress JSON.';return;}S.done=j.done;S.xp=+j.xp||0;S.streak=+j.streak||0;S.last=typeof j.last==='string'?j.last:today();S.pq=obj(j.pq)?j.pq:{};save();route();const m2=document.getElementById('progress-msg');if(m2)m2.textContent='Loaded.';},'ghost'),btn('Reset everything',()=>{if(confirm('Erase all progress?')){S.done={};S.xp=0;S.streak=0;S.last='';S.pq={};save();route();}},'danger')),ta,msg,
     h('p',{class:'note'},'Numbers inside the demos are made up to teach an idea. They are not benchmarks.')));}
 function route(){const hash=location.hash||'#/';const m=hash.split('/');try{
   if(m[1]==='p')viewPhase(+m[2]);else if(m[1]==='l')viewLesson(m[2]);else if(m[1]==='library')viewLibrary();else if(m[1]==='prereq')viewPrereq();else if(m[1]==='about')viewAbout();else viewHome();}

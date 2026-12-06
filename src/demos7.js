@@ -2,15 +2,15 @@
 
 /* 1. Client-server: stateful vs stateless servers behind a load balancer */
 DEMOS.clientserver=function(host){
-  let stateless=false,servers,sessions,store,rr=0,ok=0,lost=0;const row=h('div',{class:'cards'});const rd=readout();const log=logbox();const verdict=h('div',{class:'takeaway'});
+  let stateless=false,servers,sessions,store,rr=0,ok=0,lost=0,seen=new Set();const row=h('div',{class:'cards'});const rd=readout();const log=logbox();const verdict=h('div',{class:'takeaway'});
   const tb=tabs(['Stateful servers (sessions in memory)','Stateless servers + shared session store'],i=>{stateless=i===1;reset();},0);
-  function reset(){servers=[{n:'app-1',up:true,mem:{}},{n:'app-2',up:true,mem:{}},{n:'app-3',up:true,mem:{}}];store={};rr=0;ok=0;lost=0;log.clear();verdict.textContent='';draw();}
+  function reset(){servers=[{n:'app-1',up:true,mem:{}},{n:'app-2',up:true,mem:{}},{n:'app-3',up:true,mem:{}}];store={};rr=0;ok=0;lost=0;seen=new Set();log.clear();verdict.textContent='';draw();}
   function draw(){row.textContent='';servers.forEach(s=>row.append(nodeCard(s.n,`${s.up?'running':'DOWN'}\n${stateless?'no user state':Object.keys(s.mem).length+' sessions in memory'}`,s.up?'':'bad')));
     if(stateless)row.append(nodeCard('session store',Object.keys(store).length+' sessions\n(replicated)','lead'));
     rd.set(`Requests that kept the user logged in: ${ok}    Requests where the session was lost: ${lost}`);}
   function traffic(){const users=['ana','ben','chen','dev','eli','fay'];
     users.forEach(u=>{const live=servers.filter(s=>s.up);if(!live.length)return;const s=live[rr++%live.length];
-      if(stateless){if(store[u])ok++;store[u]={cart:1};}else{if(s.mem[u])ok++;else if(servers.some(x=>x!==s&&x.mem[u])){lost++;log.say(`${u}'s request went to ${s.n}, which does not have ${u}'s session: logged out, cart empty.`,'bad');}s.mem[u]={cart:1};}});
+      if(stateless){if(store[u])ok++;store[u]={cart:1};}else{if(s.mem[u])ok++;else if(seen.has(u)){lost++;log.say(`${u}'s request went to ${s.n}, which does not have ${u}'s session: logged out, cart empty.`,'bad');}s.mem[u]={cart:1};seen.add(u);}});
     draw();
     verdict.textContent=stateless?'Any server can answer any request because state lives in a shared store. Servers can be added, removed or restarted freely: this is what makes horizontal scaling easy.':lost?'With state in server memory, the load balancer must send each user to the same server (sticky sessions), and losing a server loses its users\' sessions.':'Round robin spreads users over servers. Watch what happens to sessions as requests move around or a server dies.';}
   function kill(){const s=servers.find(x=>x.up);if(!s)return;s.up=false;s.mem={};log.say(`${s.n} crashes.${stateless?' No user state was on it.':' Every session in its memory is gone.'}`,'bad');draw();}

@@ -1,19 +1,22 @@
 /* ===== Phases 8 to 12 demos: tradeoffs, interview framework, interview problems ===== */
-const fmtN=n=>n>=1e12?(n/1e12).toFixed(1)+' T':n>=1e9?(n/1e9).toFixed(1)+' B':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?(n/1e3).toFixed(1)+' K':n>=10?Math.round(n)+'':n.toFixed(n<1?2:1);
+const fmtN=n=>n>=1e12?(n/1e12).toFixed(1)+' T':n>=1e9?(n/1e9).toFixed(1)+' B':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?(n/1e3).toFixed(1)+' K':n>=10?Math.round(n)+'':n>=0.01||n===0?n.toFixed(n<1?2:1):n.toPrecision(2);
 const fmtB=b=>b>=1e15?(b/1e15).toFixed(1)+' PB':b>=1e12?(b/1e12).toFixed(1)+' TB':b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':b>=1e3?(b/1e3).toFixed(1)+' KB':Math.round(b)+' B';
 const fmtBps=b=>{const bits=b*8;return bits>=1e12?(bits/1e12).toFixed(1)+' Tbit/s':bits>=1e9?(bits/1e9).toFixed(1)+' Gbit/s':bits>=1e6?(bits/1e6).toFixed(1)+' Mbit/s':(bits/1e3).toFixed(1)+' Kbit/s';};
+
+/* Slider range that contains v and puts v exactly on the step grid, so a lesson's default can always be restored. */
+function fitR(min,max,v,step){min=Math.min(min,v);max=Math.max(max,v);const k=d=>Math.ceil(d/step-1e-9)*step;return [v-k(v-min),v+k(max-v)+step*1e-6];}
 
 /* Back-of-the-envelope estimator. o:{dau,writes,ratio,size,years,peak,wlabel,rlabel,unit,note} */
 function estimator(host,o){
   o=Object.assign({dau:10e6,writes:1,ratio:10,size:1000,years:5,peak:3,wlabel:'writes',rlabel:'reads',unit:'item'},o||{});
   let dau=o.dau,w=o.writes,r=o.ratio,sz=o.size,y=o.years,pk=o.peak;
   const lg=v=>Math.log10(v);const rd=h('div',{class:'readout',style:'white-space:pre'});const tips=h('div',{class:'takeaway'});
-  const s1=ctl('Daily active users',3,9,lg(dau),0.1,v=>{dau=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s2=ctl(`${o.wlabel[0].toUpperCase()+o.wlabel.slice(1)} per user per day`,-2,3,lg(w),0.1,v=>{w=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s3=ctl(`${o.rlabel[0].toUpperCase()+o.rlabel.slice(1)} per ${o.wlabel.replace(/s$/,'')}`,-1,4,lg(r),0.1,v=>{r=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s4=ctl(`Size of one ${o.unit}`,1,10,lg(sz),0.1,v=>{sz=Math.pow(10,v);calc();},v=>fmtB(Math.pow(10,v)));
-  const s5=ctl('Years of data kept',0,10,y,1,v=>{y=v;calc();},v=>v+' y');
-  const s6=ctl('Peak to average ratio',1,10,pk,0.5,v=>{pk=v;calc();},v=>v+'x');
+  const s1=ctl('Daily active users',...fitR(3,9,lg(dau),0.1),lg(dau),0.1,v=>{dau=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s2=ctl(`${o.wlabel[0].toUpperCase()+o.wlabel.slice(1)} per user per day`,...fitR(-2,3,lg(w),0.1),lg(w),0.1,v=>{w=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s3=ctl(`${o.rlabel[0].toUpperCase()+o.rlabel.slice(1)} per ${o.wlabel.replace(/s$/,'')}`,...fitR(-1,4,lg(r),0.1),lg(r),0.1,v=>{r=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s4=ctl(`Size of one ${o.unit}`,...fitR(1,10,lg(sz),0.1),lg(sz),0.1,v=>{sz=Math.pow(10,v);calc();},v=>fmtB(Math.pow(10,v)));
+  const s5=ctl('Years of data kept',0,Math.max(10,y),y,1,v=>{y=v;calc();},v=>v+' y');
+  const s6=ctl('Peak to average ratio',...fitR(1,10,pk,0.5),pk,0.5,v=>{pk=v;calc();},v=>v+'x');
   function calc(){const wd=dau*w,wq=wd/86400,rq=wq*r,st=wd*sz*365*Math.max(y,1/365),bw=rq*sz;
     rd.textContent=`${o.wlabel} per day   ${fmtN(wd)}\n${o.wlabel} per second  ${fmtN(wq)} avg   ${fmtN(wq*pk)} peak\n${o.rlabel} per second   ${fmtN(rq)} avg   ${fmtN(rq*pk)} peak\nnew data per day    ${fmtB(wd*sz)}\nstorage (${y} y, 1 copy)  ${fmtB(st)}   x3 replicas: ${fmtB(st*3)}\nread bandwidth      ${fmtBps(bw)} avg   ${fmtBps(bw*pk)} peak`;
     const t=[];if(rq*pk>1e5)t.push('Peak reads are above about 100K per second: plan for caching and many replicas or a CDN.');else if(rq*pk<1e3)t.push('Under about 1,000 reads per second at peak: a single well-indexed database with a replica is likely enough.');
@@ -39,7 +42,7 @@ DEMOS.planner=function(host){
   const S=[['Clarify requirements and scope',5,'Ask about users, core features, scale, consistency and what is out of scope. Write the agreed list down.'],['Estimate (only what changes the design)',4,'QPS, storage and bandwidth to decide whether you need caching, sharding or a CDN. Skip it if the interviewer waves it off.'],['API and data model',6,'The main endpoints and the core entities with keys. Interviewers often push hard here.'],['High-level design',10,'Boxes and arrows for the main read and write paths. Walk one request end to end.'],['Deep dives',15,'Two or three of the hardest parts: the bottleneck, the consistency problem, the hot key. Discuss options and choose with reasons.'],['Wrap up',5,'Failure modes, monitoring, what you would do with more time, and a summary of trade-offs.']];
   let total=45;const out=h('div');const verdict=h('div',{class:'takeaway'});const sl=ctl('Interview length',30,60,total,5,v=>{total=v;draw();},v=>v+' min');
   function draw(){out.textContent='';let t=0;const sum=S.reduce((a,s)=>a+s[1],0);
-    S.forEach(([n,m,d])=>{const mins=Math.round(m/sum*total);const m0=meter(0);m0.set(m/sum*100*2.5,'go');out.append(h('div',{style:'margin:10px 0'},h('b',{},`${t}-${t+mins} min: ${n}`),m0,h('div',{class:'note'},d)));t+=mins;});
+    let cum=0;S.forEach(([n,m,d])=>{cum+=m;const mins=Math.round(cum/sum*total)-t;const m0=meter(0);m0.set(m/sum*100*2.5,'go');out.append(h('div',{style:'margin:10px 0'},h('b',{},`${t}-${t+mins} min: ${n}`),m0,h('div',{class:'note'},d)));t+=mins;});
     verdict.textContent='The most common failure is spending 25 minutes on requirements and boxes and never reaching the deep dives, which is where senior candidates are separated. Check the clock at each phase.';}
   host.append(h('div',{class:'note'},'A time plan for a typical system design round. Change the length; the proportions stay.'),sl.el,out,verdict);draw();
 };

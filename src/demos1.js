@@ -97,7 +97,7 @@ DEMOS.tcpudp=function(host){
   const rows=h('div',{});const rd=readout();const bar=meter(0);
   function sim(){const r=mkRand(seed);const lost=[];for(let i=0;i<N;i++){lost.push(r()*100<loss);}
     const rto=2*rtt;const tcpArr=[],tcpRetx=[];
-    for(let i=0;i<N;i++){let t=i*GAP+rtt/2,k=0;while(r()*100<loss&&k<8){t+=rto;k++;}tcpArr.push(t);tcpRetx.push(k);}
+    for(let i=0;i<N;i++){let t=i*GAP+rtt/2,k=0;if(lost[i]){t+=rto;k++;while(r()*100<loss&&k<8){t+=rto;k++;}}tcpArr.push(t);tcpRetx.push(k);}
     const app=[];let m=0;for(let i=0;i<N;i++){m=Math.max(m,tcpArr[i]);app.push(m);}
     const udp=lost.map((x,i)=>x?null:i*GAP+rtt/2);return {tcpArr,tcpRetx,app,udp,lost};}
   function cell(c,text,title){return h('span',{class:'cell',title:title||'',style:`display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin:2px;border-radius:5px;font-size:11px;font-weight:700;${c}`},text);}
@@ -135,7 +135,7 @@ DEMOS.lb=function(host){
     return up[Math.floor(rand()*up.length)];}
   function reset(){act=[[],[],[],[]];served=[0,0,0,0];rr=0;wi=0;}
   function tick(){t++;
-    act=act.map((a,i)=>a.map(x=>x-caps[i]*0.6).filter(x=>x>0));
+    act=act.map((a,i)=>{let bud=caps[i]*4;const q=[];for(const x of a){if(bud>=x){bud-=x;}else{q.push(x-bud);bud=0;}}return q;});
     for(let k=0;k<rps;k++){const client=Math.floor(rand()*14);const heavy=rand()<0.12;const work=heavy?18+rand()*10:2+rand()*5;const s=pick(client);if(s<0)continue;act[s].push(work);served[s]++;}
     const tot=act.reduce((a,b)=>a+b.length,0);
     caps.forEach((c,i)=>{const load=act[i].reduce((a,b)=>a+b,0)/(c*50);bars[i].set(Math.min(100,load*100),load>0.85?'bad':'');lab[i].textContent=`${names[i]}${alive[i]?'':' (down)'}: ${act[i].length} active, ${served[i]} served`;});
