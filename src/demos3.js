@@ -20,7 +20,7 @@ DEMOS.acid=function(host){
         if(useTx)log.say('COMMIT  (the change is written to the write-ahead log on disk first)');
         if(crash===2){log.say('*** power is cut immediately after COMMIT ***','bad');
           if(useTx)log.say('On restart the log is replayed, so the committed transfer is still there. That is durability.','note');
-          else log.say('Without a log-backed commit, a change that only lived in memory could be lost.','bad');}
+          else log.say('Each statement was autocommitted, so each was already in the write-ahead log. Both survive; the risk without a transaction is a crash between them, not after.','note');}
       }
       rd.set(`Account A: ${A}    Account B: ${B}    Total: ${A+B}  (should be ${A0+B0})`);
       verdict.textContent=A+B!==A0+B0?'Money disappeared. Without atomicity, a crash between two related writes leaves the data half-changed.':crash===1?'Rolled back cleanly: all or nothing. Nothing changed, and the app can simply retry.':'Both updates applied and survived the crash.';}
@@ -180,7 +180,7 @@ DEMOS.repl=function(host,o,ctx){
     const lost=acked>best?acked-best:0;
     log.say(`New leader has v${best}. Client had been told v${acked} was committed.`+(lost?` ${lost} acknowledged write${lost>1?'s are':' is'} lost.`:' No acknowledged write is lost.'),lost?'bad':'note');
     verdict.textContent=lost?'Asynchronous replication acknowledged writes before any follower had them, so failover lost data. That is the price of low write latency.':mode==='Asynchronous'?'Nothing was lost this time only because the followers had caught up. Crash right after a write, with a larger network delay, to see acknowledged writes vanish.':mode.startsWith('Sync')?'Synchronous replication is safe: a write is only acknowledged after every replica has it. The price is that one slow or dead follower stalls every write.':'Semi-synchronous keeps at least one follower current, so an acknowledged write survives one failure, without waiting for every replica.';
-    leader=best;alive=true;show();}
+    leader=best;acked=Math.min(acked,best);alive=true;show();}
   host.append(h('div',{class:'note'},'One leader, two followers. Write a few values, read from a follower, then crash the leader at an awkward moment.'),tb,sl.el,h('div',{class:'row'},btn('Write next value',write),btn('Read from Follower 2',readF),btn('Crash the leader now',kill,'ghost'),btn('Reset',reset,'ghost')),rd,log,verdict);
   show();
 };

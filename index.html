@@ -259,8 +259,13 @@ const STORE='sysdesign-from-scratch-v1';
 let S={done:{},xp:0,streak:0,last:'',theme:''};
 try{const raw=localStorage.getItem(STORE);if(raw)S=Object.assign(S,JSON.parse(raw));}catch(e){}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S));}catch(e){}}
-function today(){return new Date().toISOString().slice(0,10);}
-function bumpStreak(){const t=today();if(S.last===t)return;const y=new Date(Date.now()-864e5).toISOString().slice(0,10);S.streak=S.last===y?S.streak+1:1;S.last=t;}
+/* local calendar days, so a streak follows the learner's own midnight */
+function dayStr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function today(){return dayStr(new Date());}
+function yesterday(){const d=new Date();d.setDate(d.getDate()-1);return dayStr(d);}
+function bumpStreak(){const t=today();if(S.last===t)return;S.streak=S.last===yesterday()?S.streak+1:1;S.last=t;}
+/* a streak only counts while it is alive: last activity today or yesterday */
+function liveStreak(){return S.last===today()||S.last===yesterday()?S.streak:0;}
 if(S.theme)document.documentElement.setAttribute('data-theme',S.theme);
 
 /* ===== data model ===== */
@@ -351,7 +356,7 @@ function logoMark(){const s=sv('svg',{viewBox:'0 0 64 64','aria-hidden':'true'})
     sv('circle',{cx:17,cy:49,r:5.5,fill:'#fff',stroke:'#0E1B2E','stroke-width':3}));return s;}
 function header(){const t=totals();return h('div',{class:'top'},h('a',{class:'brand',href:'#/'},logoMark(),siteName),
   h('div',{class:'nav'},h('a',{class:'pill',href:'#/prereq'},'Prerequisites'),h('a',{class:'pill',href:'#/library'},'Library'),h('a',{class:'pill',href:'#/about'},'Progress'),
-  h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${S.streak} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
+  h('span',{class:'pill xp'},`${S.xp} XP`),h('span',{class:'pill'},`${liveStreak()} day streak`),h('span',{class:'pill'},`${t.d}/${t.n} lessons`),
   h('button',{class:'pill',type:'button',onclick:()=>{const dark=(document.documentElement.getAttribute('data-theme')||(matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark';S.theme=dark?'light':'dark';document.documentElement.setAttribute('data-theme',S.theme);save();},'aria-label':'Toggle dark mode'},'Theme')));}
 function footer(){const a=(href,name,desc)=>h('a',{class:'sib',href,target:'_blank',rel:'noopener'},h('strong',{},name),h('span',{},desc));
   return h('footer',{class:'site-foot'},h('div',{class:'sib-label'},'More from the same author'),
@@ -410,8 +415,8 @@ function viewHome(q){
     h('div',{class:'mission-progress'},h('div',{class:'mission-progress-label'},h('span',{},'Course readiness'),h('b',{},`${built}/${total} live`)),meter(total?100*built/total:0)),
     h('div',{class:'mission-foot'},h('span',{class:'status-dot','aria-hidden':'true'}),'Local-first · no account required')
   );
-  const sectionHead=h('div',{class:'section-head'},h('div',{},h('span',{class:'eyebrow'},'The learning route'),lh),h('span',{class:'section-note'},'13 lines · 1 library'));
-  function doSearch(){results.textContent='';const v=search.value.trim().toLowerCase();const hide=!!v;mapw.style.display=hide?'none':'';legend.style.display=hide?'none':'';lh.style.display=hide?'none':'';if(!v)return;const hits=LESSONS.filter(l=>(l.key+' '+(l.short||'')+' '+(l.lead||'')).toLowerCase().includes(v)).slice(0,30);if(!hits.length)results.append(h('p',{class:'note'},'No station matches. Try another word.'));hits.forEach(l=>results.append(lrow(l)));}
+  const sectionHead=h('div',{class:'section-head'},h('div',{},h('span',{class:'eyebrow'},'The learning route'),lh),h('span',{class:'section-note'},`${PHASES.length} lines · 1 library`));
+  function doSearch(){results.textContent='';const v=search.value.trim().toLowerCase();const hide=!!v;mapw.style.display=hide?'none':'';legend.style.display=hide?'none':'';sectionHead.style.display=hide?'none':'';if(!v)return;const hits=LESSONS.filter(l=>(l.key+' '+(l.short||'')+' '+(l.lead||'')).toLowerCase().includes(v)).slice(0,30);if(!hits.length)results.append(h('p',{class:'note'},'No station matches. Try another word.'));hits.forEach(l=>results.append(lrow(l)));}
   search.addEventListener('input',doSearch);
   shell(h('section',{class:'hero'},h('div',{class:'hero-copy'},h('span',{class:'eyebrow'},'Interactive field guide · System design 101'),h('h1',{},'Build intuition for the systems behind the internet.'),h('p',{},'Follow a visual route from core concepts to interview problems. Board a station, play with the demo, and learn by making trade-offs.'),
     h('div',{class:'row hero-actions'},h('a',{class:'btn',href:'#/p/0'},'Start Core Concepts'),h('a',{class:'btn ghost',href:'#/prereq'},'Check prerequisites')),
@@ -448,7 +453,7 @@ function viewLesson(id){const l=BYID[id];if(!l)return viewHome();const p=PHASES[
   const src=repoUrl[l.key];
   const links=h('div',{class:'row'});if(src)links.append(h('a',{class:'btn ghost small',href:src,target:'_blank',rel:'noopener noreferrer'},'Read the source article'));(l.links||[]).forEach(x=>links.append(h('a',{class:'btn ghost small',href:x[1],target:'_blank',rel:'noopener noreferrer'},x[0])));panel.append(links);
   if(l.terms&&l.terms.length)panel.append(h('table',{class:'t'},l.terms.map(t=>h('tr',{},h('th',{},t[0]),h('td',{},t[1])))));
-  panel.append(h('div',{class:'nextprev'},prev?h('a',{class:'btn ghost',href:lessonHref(prev)},'Back: '+(prev.short||prev.key)):h('span'),next?h('a',{class:'btn',href:lessonHref(next)},'Next: '+(next.short||next.key)):h('a',{class:'btn',href:'#/p/'+Math.min(l.phase+1,PHASES.length-1)},'Next phase')));
+  panel.append(h('div',{class:'nextprev'},prev?h('a',{class:'btn ghost',href:lessonHref(prev)},'Back: '+(prev.short||prev.key)):h('span'),next?h('a',{class:'btn',href:lessonHref(next)},'Next: '+(next.short||next.key)):l.phase<PHASES.length-1?h('a',{class:'btn',href:'#/p/'+(l.phase+1)},'Next phase'):h('a',{class:'btn',href:'#/library'},'Library')));
 }
 function quizEl(l){const box=h('div',{class:'quiz'});const banner=h('div');const qs=l.quiz||[];const ok=new Array(qs.length).fill(false);const first=new Array(qs.length).fill(true);
   box.append(h('h3',{},'Check yourself'));
@@ -480,9 +485,9 @@ function viewLibrary(){
     ));
 }
 function viewAbout(){
-  const ta=h('textarea',{rows:6,style:'width:100%;font:13px var(--f-mono);border-radius:10px;border:1px solid var(--line);padding:10px;background:var(--surface);color:var(--ink)','aria-label':'Progress JSON'});const msg=h('div',{class:'note'});
+  const ta=h('textarea',{rows:6,style:'width:100%;font:13px var(--f-mono);border-radius:10px;border:1px solid var(--line);padding:10px;background:var(--surface);color:var(--ink)','aria-label':'Progress JSON'});const msg=h('div',{class:'note',id:'progress-msg'});
   shell(h('div',{class:'panel'},h('div',{class:'crumbs'},h('a',{href:'#/'},'Home'),' / Progress'),h('h2',{},'Your progress'),h('p',{class:'lead'},'Progress is saved in this browser only. Download it as JSON to move devices or back it up, and load it back here.'),
-    h('div',{class:'row'},btn('Download progress',()=>{const b=new Blob([JSON.stringify({version:1,xp:S.xp,streak:S.streak,done:S.done},null,1)],{type:'application/json'});const a=h('a',{href:URL.createObjectURL(b),download:'system-design-progress.json'});document.body.append(a);a.click();a.remove();}),btn('Load from box below',()=>{try{const j=JSON.parse(ta.value);S.done=j.done||{};S.xp=j.xp||0;S.streak=j.streak||0;save();msg.textContent='Loaded.';}catch(e){msg.textContent='That is not valid progress JSON.';}},'ghost'),btn('Reset everything',()=>{if(confirm('Erase all progress?')){S.done={};S.xp=0;S.streak=0;S.last='';save();route();}},'danger')),ta,msg,
+    h('div',{class:'row'},btn('Download progress',()=>{const b=new Blob([JSON.stringify({version:2,xp:S.xp,streak:S.streak,last:S.last,done:S.done,pq:S.pq||{}},null,1)],{type:'application/json'});const a=h('a',{href:URL.createObjectURL(b),download:'system-design-progress.json'});document.body.append(a);a.click();a.remove();}),btn('Load from box below',()=>{let j;try{j=JSON.parse(ta.value);}catch(e){j=null;}const obj=x=>x!=null&&typeof x==='object'&&!Array.isArray(x);if(!obj(j)||!obj(j.done)){msg.textContent='That is not valid progress JSON.';return;}S.done=j.done;S.xp=+j.xp||0;S.streak=+j.streak||0;S.last=typeof j.last==='string'?j.last:today();S.pq=obj(j.pq)?j.pq:{};save();route();const m2=document.getElementById('progress-msg');if(m2)m2.textContent='Loaded.';},'ghost'),btn('Reset everything',()=>{if(confirm('Erase all progress?')){S.done={};S.xp=0;S.streak=0;S.last='';S.pq={};save();route();}},'danger')),ta,msg,
     h('p',{class:'note'},'Numbers inside the demos are made up to teach an idea. They are not benchmarks.')));}
 function route(){const hash=location.hash||'#/';const m=hash.split('/');try{
   if(m[1]==='p')viewPhase(+m[2]);else if(m[1]==='l')viewLesson(m[2]);else if(m[1]==='library')viewLibrary();else if(m[1]==='prereq')viewPrereq();else if(m[1]==='about')viewAbout();else viewHome();}
@@ -747,7 +752,7 @@ DEMOS.tcpudp=function(host){
   const rows=h('div',{});const rd=readout();const bar=meter(0);
   function sim(){const r=mkRand(seed);const lost=[];for(let i=0;i<N;i++){lost.push(r()*100<loss);}
     const rto=2*rtt;const tcpArr=[],tcpRetx=[];
-    for(let i=0;i<N;i++){let t=i*GAP+rtt/2,k=0;while(r()*100<loss&&k<8){t+=rto;k++;}tcpArr.push(t);tcpRetx.push(k);}
+    for(let i=0;i<N;i++){let t=i*GAP+rtt/2,k=0;if(lost[i]){t+=rto;k++;while(r()*100<loss&&k<8){t+=rto;k++;}}tcpArr.push(t);tcpRetx.push(k);}
     const app=[];let m=0;for(let i=0;i<N;i++){m=Math.max(m,tcpArr[i]);app.push(m);}
     const udp=lost.map((x,i)=>x?null:i*GAP+rtt/2);return {tcpArr,tcpRetx,app,udp,lost};}
   function cell(c,text,title){return h('span',{class:'cell',title:title||'',style:`display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin:2px;border-radius:5px;font-size:11px;font-weight:700;${c}`},text);}
@@ -785,7 +790,7 @@ DEMOS.lb=function(host){
     return up[Math.floor(rand()*up.length)];}
   function reset(){act=[[],[],[],[]];served=[0,0,0,0];rr=0;wi=0;}
   function tick(){t++;
-    act=act.map((a,i)=>a.map(x=>x-caps[i]*0.6).filter(x=>x>0));
+    act=act.map((a,i)=>{let bud=caps[i]*4;const q=[];for(const x of a){if(bud>=x){bud-=x;}else{q.push(x-bud);bud=0;}}return q;});
     for(let k=0;k<rps;k++){const client=Math.floor(rand()*14);const heavy=rand()<0.12;const work=heavy?18+rand()*10:2+rand()*5;const s=pick(client);if(s<0)continue;act[s].push(work);served[s]++;}
     const tot=act.reduce((a,b)=>a+b.length,0);
     caps.forEach((c,i)=>{const load=act[i].reduce((a,b)=>a+b,0)/(c*50);bars[i].set(Math.min(100,load*100),load>0.85?'bad':'');lab[i].textContent=`${names[i]}${alive[i]?'':' (down)'}: ${act[i].length} active, ${served[i]} served`;});
@@ -902,7 +907,7 @@ DEMOS.restgql=function(host){
     {id:'bio',label:'Bio',res:'user',b:160,gql:'bio'},
     {id:'titles',label:'Last 3 post titles',res:'posts',b:150,gql:'posts(first: 3) { title }'},
     {id:'likers',label:'Names of people who liked the latest post',res:'likes',b:90,gql:'latest: posts(first: 1) { likedBy(first: 3) { name } }'}];
-  const REST={user:{url:'GET /users/42',full:1400},posts:{url:'GET /users/42/posts',full:8200,dep:'user'},likes:{url:'GET /posts/9001/likes',full:10500,dep:'posts'}};
+  const REST={user:{url:'GET /users/42',full:1400},posts:{url:'GET /users/42/posts',full:8200},likes:{url:'GET /posts/9001/likes',full:10500,dep:'posts'}};
   const on=new Set(['name','avatar','titles']);const out=h('div');const q=h('pre',{class:'readout',style:'margin:0;white-space:pre'});
   const chips=h('div',{class:'chips'});
   F.forEach(f=>{const c=chip(f.label,()=>{on.has(f.id)?on.delete(f.id):on.add(f.id);c.classList.toggle('on',on.has(f.id));draw();},on.has(f.id));chips.append(c);});
@@ -911,15 +916,14 @@ DEMOS.restgql=function(host){
     const need=[...new Set(sel.map(f=>f.res))];
     // likers also need posts to know the latest post id
     if(need.includes('likes')&&!need.includes('posts'))need.push('posts');
-    if(need.includes('posts')&&!need.includes('user'))need.push('user');
     const order=['user','posts','likes'].filter(x=>need.includes(x));
     const restBytes=order.reduce((a,k)=>a+REST[k].full,0);const useful=sel.reduce((a,f)=>a+f.b,0);
-    const levels=order.length;
+    const levels=need.includes('likes')?2:1;// /users/42 and /users/42/posts run in parallel (id known); likes waits for the latest post id
     const gqlBytes=useful+60;
     const lines=['query ScreenData {','  user(id: 42) {',...sel.map(f=>'    '+f.gql),'  }','}'];q.textContent=lines.join('\n');
     const col=(title,rows,cls)=>h('div',{class:'card '+cls},h('h4',{},title),...rows.map(r=>h('div',{class:'note'},r)));
     out.append(h('div',{class:'cards'},
-      col('REST',[...order.map((k,i)=>`${i+1}. ${REST[k].url} (${(REST[k].full/1000).toFixed(1)} KB)`),`Round trips (dependent calls): ${levels}`,`Data downloaded: ${(restBytes/1000).toFixed(1)} KB`,`Actually used: ${(useful/1000).toFixed(2)} KB (${Math.max(1,Math.round(useful/restBytes*100))}%)`],''),
+      col('REST',[...order.map((k,i)=>`${i+1}. ${REST[k].url} (${(REST[k].full/1000).toFixed(1)} KB)`),`Calls: ${order.length}. Round trips in sequence: ${levels}`,`Data downloaded: ${(restBytes/1000).toFixed(1)} KB`,`Actually used: ${(useful/1000).toFixed(2)} KB (${Math.max(1,Math.round(useful/restBytes*100))}%)`],''),
       col('GraphQL',['1. POST /graphql with the query shown below','Round trips: 1',`Data downloaded: about ${(gqlBytes/1000).toFixed(2)} KB`,'Server resolves nested fields; watch for N+1 queries behind it.'],'ok')));
     out.append(h('h4',{style:'margin-top:14px'},'The GraphQL query for this screen'),q);
   }
@@ -995,7 +999,7 @@ DEMOS.idem=function(host){
 DEMOS.ratelimit=function(host){
   let L=10,pat='Steady, slightly over the limit';const T=30,WIN=10;const W=720;
   const pats={
-    'Steady, slightly over the limit':()=>{const a=[];for(let t=0;t<T;t+=0.8)a.push(+t.toFixed(2));return a;},
+    'Steady, slightly over the limit':()=>{const a=[],dt=WIN/(L*1.25);for(let i=0;i*dt<T;i++)a.push(+(i*dt).toFixed(2));return a;},
     'Burst across a window boundary':()=>{const a=[];for(let i=0;i<L;i++)a.push(+(9.0+i*0.09).toFixed(2));for(let i=0;i<L;i++)a.push(+(10.0+i*0.09).toFixed(2));return a;},
     'One big spike':()=>{const a=[];for(let i=0;i<L*3;i++)a.push(+(5+i*(1/(L*3))).toFixed(2));return a;},
     'Quiet, then a burst':()=>{const a=[];for(let i=0;i<Math.ceil(L*1.5);i++)a.push(+(20+i*(1/(L*1.5))).toFixed(2));return a;}};
@@ -1042,7 +1046,7 @@ DEMOS.acid=function(host){
         if(useTx)log.say('COMMIT  (the change is written to the write-ahead log on disk first)');
         if(crash===2){log.say('*** power is cut immediately after COMMIT ***','bad');
           if(useTx)log.say('On restart the log is replayed, so the committed transfer is still there. That is durability.','note');
-          else log.say('Without a log-backed commit, a change that only lived in memory could be lost.','bad');}
+          else log.say('Each statement was autocommitted, so each was already in the write-ahead log. Both survive; the risk without a transaction is a crash between them, not after.','note');}
       }
       rd.set(`Account A: ${A}    Account B: ${B}    Total: ${A+B}  (should be ${A0+B0})`);
       verdict.textContent=A+B!==A0+B0?'Money disappeared. Without atomicity, a crash between two related writes leaves the data half-changed.':crash===1?'Rolled back cleanly: all or nothing. Nothing changed, and the app can simply retry.':'Both updates applied and survived the crash.';}
@@ -1202,7 +1206,7 @@ DEMOS.repl=function(host,o,ctx){
     const lost=acked>best?acked-best:0;
     log.say(`New leader has v${best}. Client had been told v${acked} was committed.`+(lost?` ${lost} acknowledged write${lost>1?'s are':' is'} lost.`:' No acknowledged write is lost.'),lost?'bad':'note');
     verdict.textContent=lost?'Asynchronous replication acknowledged writes before any follower had them, so failover lost data. That is the price of low write latency.':mode==='Asynchronous'?'Nothing was lost this time only because the followers had caught up. Crash right after a write, with a larger network delay, to see acknowledged writes vanish.':mode.startsWith('Sync')?'Synchronous replication is safe: a write is only acknowledged after every replica has it. The price is that one slow or dead follower stalls every write.':'Semi-synchronous keeps at least one follower current, so an acknowledged write survives one failure, without waiting for every replica.';
-    leader=best;alive=true;show();}
+    leader=best;acked=Math.min(acked,best);alive=true;show();}
   host.append(h('div',{class:'note'},'One leader, two followers. Write a few values, read from a follower, then crash the leader at an awkward moment.'),tb,sl.el,h('div',{class:'row'},btn('Write next value',write),btn('Read from Follower 2',readF),btn('Crash the leader now',kill,'ghost'),btn('Reset',reset,'ghost')),rd,log,verdict);
   show();
 };
@@ -1499,9 +1503,9 @@ DEMOS.dlock=function(host){
   function run(){log.clear();let file='v0',maxTok=0;
     log.say(`t=0: Client A acquires the lock with a ${lease} s lease${fencing?' and fencing token 33':''}.`);let tokA=33,tokB=34;
     log.say(`t=1: A reads the file, then stalls for ${pause} s.`);
-    if(pause<lease){log.say(`t=${1+pause}: A resumes while its lease is still valid and writes.`);file='A';log.say(`A releases the lock. Client B acquires it and writes.`);file='B';rd.set('File history: v0 -> A -> B (correct)');verdict.textContent='The pause was shorter than the lease, so nothing went wrong. But no lease length is safe against every pause.';return;}
+    if(1+pause<lease){log.say(`t=${1+pause}: A resumes while its lease is still valid and writes.`);file='A';log.say(`A releases the lock. Client B acquires it and writes.`);file='B';rd.set('File history: v0 -> A -> B (correct)');verdict.textContent='The pause was shorter than the lease, so nothing went wrong. But no lease length is safe against every pause.';return;}
     log.say(`t=${lease}: A's lease expires. The lock service lets Client B acquire it${fencing?' with token 34':''}.`,'bad');
-    log.say(`t=${lease+1}: B writes its update.`);file='B';maxTok=tokB;
+    log.say(`t=${lease}: B writes its update straight away.`);file='B';maxTok=tokB;
     log.say(`t=${1+pause}: A wakes up, still believes it holds the lock, and writes.`,'bad');
     if(fencing){log.say(`Storage sees token 33, but it has already accepted 34. Write rejected.`,'note');rd.set('File history: v0 -> B (A\'s stale write rejected)');verdict.textContent='Fencing tokens are increasing numbers issued with each lock grant. The storage rejects any write with a token lower than one it has seen, so a stale holder cannot do damage.';}
     else{file='A';rd.set('File history: v0 -> B -> A (B\'s update overwritten by a client that no longer holds the lock)');verdict.textContent='Both clients believed they held the lock. A lease alone cannot stop a client that paused past its expiry: the resource itself must check a fencing token.';}}
@@ -1607,15 +1611,15 @@ DEMOS.trace=function(host){
 
 /* 1. Client-server: stateful vs stateless servers behind a load balancer */
 DEMOS.clientserver=function(host){
-  let stateless=false,servers,sessions,store,rr=0,ok=0,lost=0;const row=h('div',{class:'cards'});const rd=readout();const log=logbox();const verdict=h('div',{class:'takeaway'});
+  let stateless=false,servers,sessions,store,rr=0,ok=0,lost=0,seen=new Set();const row=h('div',{class:'cards'});const rd=readout();const log=logbox();const verdict=h('div',{class:'takeaway'});
   const tb=tabs(['Stateful servers (sessions in memory)','Stateless servers + shared session store'],i=>{stateless=i===1;reset();},0);
-  function reset(){servers=[{n:'app-1',up:true,mem:{}},{n:'app-2',up:true,mem:{}},{n:'app-3',up:true,mem:{}}];store={};rr=0;ok=0;lost=0;log.clear();verdict.textContent='';draw();}
+  function reset(){servers=[{n:'app-1',up:true,mem:{}},{n:'app-2',up:true,mem:{}},{n:'app-3',up:true,mem:{}}];store={};rr=0;ok=0;lost=0;seen=new Set();log.clear();verdict.textContent='';draw();}
   function draw(){row.textContent='';servers.forEach(s=>row.append(nodeCard(s.n,`${s.up?'running':'DOWN'}\n${stateless?'no user state':Object.keys(s.mem).length+' sessions in memory'}`,s.up?'':'bad')));
     if(stateless)row.append(nodeCard('session store',Object.keys(store).length+' sessions\n(replicated)','lead'));
     rd.set(`Requests that kept the user logged in: ${ok}    Requests where the session was lost: ${lost}`);}
   function traffic(){const users=['ana','ben','chen','dev','eli','fay'];
     users.forEach(u=>{const live=servers.filter(s=>s.up);if(!live.length)return;const s=live[rr++%live.length];
-      if(stateless){if(store[u])ok++;store[u]={cart:1};}else{if(s.mem[u])ok++;else if(servers.some(x=>x!==s&&x.mem[u])){lost++;log.say(`${u}'s request went to ${s.n}, which does not have ${u}'s session: logged out, cart empty.`,'bad');}s.mem[u]={cart:1};}});
+      if(stateless){if(store[u])ok++;store[u]={cart:1};}else{if(s.mem[u])ok++;else if(seen.has(u)){lost++;log.say(`${u}'s request went to ${s.n}, which does not have ${u}'s session: logged out, cart empty.`,'bad');}s.mem[u]={cart:1};seen.add(u);}});
     draw();
     verdict.textContent=stateless?'Any server can answer any request because state lives in a shared store. Servers can be added, removed or restarted freely: this is what makes horizontal scaling easy.':lost?'With state in server memory, the load balancer must send each user to the same server (sticky sessions), and losing a server loses its users\' sessions.':'Round robin spreads users over servers. Watch what happens to sessions as requests move around or a server dies.';}
   function kill(){const s=servers.find(x=>x.up);if(!s)return;s.up=false;s.mem={};log.say(`${s.n} crashes.${stateless?' No user state was on it.':' Every session in its memory is gone.'}`,'bad');draw();}
@@ -1704,21 +1708,24 @@ DEMOS.p2p=function(host){
 };
 
 /* ===== Phases 8 to 12 demos: tradeoffs, interview framework, interview problems ===== */
-const fmtN=n=>n>=1e12?(n/1e12).toFixed(1)+' T':n>=1e9?(n/1e9).toFixed(1)+' B':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?(n/1e3).toFixed(1)+' K':n>=10?Math.round(n)+'':n.toFixed(n<1?2:1);
+const fmtN=n=>n>=1e12?(n/1e12).toFixed(1)+' T':n>=1e9?(n/1e9).toFixed(1)+' B':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?(n/1e3).toFixed(1)+' K':n>=10?Math.round(n)+'':n>=0.01||n===0?n.toFixed(n<1?2:1):n.toPrecision(2);
 const fmtB=b=>b>=1e15?(b/1e15).toFixed(1)+' PB':b>=1e12?(b/1e12).toFixed(1)+' TB':b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':b>=1e3?(b/1e3).toFixed(1)+' KB':Math.round(b)+' B';
 const fmtBps=b=>{const bits=b*8;return bits>=1e12?(bits/1e12).toFixed(1)+' Tbit/s':bits>=1e9?(bits/1e9).toFixed(1)+' Gbit/s':bits>=1e6?(bits/1e6).toFixed(1)+' Mbit/s':(bits/1e3).toFixed(1)+' Kbit/s';};
+
+/* Slider range that contains v and puts v exactly on the step grid, so a lesson's default can always be restored. */
+function fitR(min,max,v,step){min=Math.min(min,v);max=Math.max(max,v);const k=d=>Math.ceil(d/step-1e-9)*step;return [v-k(v-min),v+k(max-v)+step*1e-6];}
 
 /* Back-of-the-envelope estimator. o:{dau,writes,ratio,size,years,peak,wlabel,rlabel,unit,note} */
 function estimator(host,o){
   o=Object.assign({dau:10e6,writes:1,ratio:10,size:1000,years:5,peak:3,wlabel:'writes',rlabel:'reads',unit:'item'},o||{});
   let dau=o.dau,w=o.writes,r=o.ratio,sz=o.size,y=o.years,pk=o.peak;
   const lg=v=>Math.log10(v);const rd=h('div',{class:'readout',style:'white-space:pre'});const tips=h('div',{class:'takeaway'});
-  const s1=ctl('Daily active users',3,9,lg(dau),0.1,v=>{dau=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s2=ctl(`${o.wlabel[0].toUpperCase()+o.wlabel.slice(1)} per user per day`,-2,3,lg(w),0.1,v=>{w=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s3=ctl(`${o.rlabel[0].toUpperCase()+o.rlabel.slice(1)} per ${o.wlabel.replace(/s$/,'')}`,-1,4,lg(r),0.1,v=>{r=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s4=ctl(`Size of one ${o.unit}`,1,10,lg(sz),0.1,v=>{sz=Math.pow(10,v);calc();},v=>fmtB(Math.pow(10,v)));
-  const s5=ctl('Years of data kept',0,10,y,1,v=>{y=v;calc();},v=>v+' y');
-  const s6=ctl('Peak to average ratio',1,10,pk,0.5,v=>{pk=v;calc();},v=>v+'x');
+  const s1=ctl('Daily active users',...fitR(3,9,lg(dau),0.1),lg(dau),0.1,v=>{dau=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s2=ctl(`${o.wlabel[0].toUpperCase()+o.wlabel.slice(1)} per user per day`,...fitR(-2,3,lg(w),0.1),lg(w),0.1,v=>{w=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s3=ctl(`${o.rlabel[0].toUpperCase()+o.rlabel.slice(1)} per ${o.wlabel.replace(/s$/,'')}`,...fitR(-1,4,lg(r),0.1),lg(r),0.1,v=>{r=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s4=ctl(`Size of one ${o.unit}`,...fitR(1,10,lg(sz),0.1),lg(sz),0.1,v=>{sz=Math.pow(10,v);calc();},v=>fmtB(Math.pow(10,v)));
+  const s5=ctl('Years of data kept',0,Math.max(10,y),y,1,v=>{y=v;calc();},v=>v+' y');
+  const s6=ctl('Peak to average ratio',...fitR(1,10,pk,0.5),pk,0.5,v=>{pk=v;calc();},v=>v+'x');
   function calc(){const wd=dau*w,wq=wd/86400,rq=wq*r,st=wd*sz*365*Math.max(y,1/365),bw=rq*sz;
     rd.textContent=`${o.wlabel} per day   ${fmtN(wd)}\n${o.wlabel} per second  ${fmtN(wq)} avg   ${fmtN(wq*pk)} peak\n${o.rlabel} per second   ${fmtN(rq)} avg   ${fmtN(rq*pk)} peak\nnew data per day    ${fmtB(wd*sz)}\nstorage (${y} y, 1 copy)  ${fmtB(st)}   x3 replicas: ${fmtB(st*3)}\nread bandwidth      ${fmtBps(bw)} avg   ${fmtBps(bw*pk)} peak`;
     const t=[];if(rq*pk>1e5)t.push('Peak reads are above about 100K per second: plan for caching and many replicas or a CDN.');else if(rq*pk<1e3)t.push('Under about 1,000 reads per second at peak: a single well-indexed database with a replica is likely enough.');
@@ -1744,7 +1751,7 @@ DEMOS.planner=function(host){
   const S=[['Clarify requirements and scope',5,'Ask about users, core features, scale, consistency and what is out of scope. Write the agreed list down.'],['Estimate (only what changes the design)',4,'QPS, storage and bandwidth to decide whether you need caching, sharding or a CDN. Skip it if the interviewer waves it off.'],['API and data model',6,'The main endpoints and the core entities with keys. Interviewers often push hard here.'],['High-level design',10,'Boxes and arrows for the main read and write paths. Walk one request end to end.'],['Deep dives',15,'Two or three of the hardest parts: the bottleneck, the consistency problem, the hot key. Discuss options and choose with reasons.'],['Wrap up',5,'Failure modes, monitoring, what you would do with more time, and a summary of trade-offs.']];
   let total=45;const out=h('div');const verdict=h('div',{class:'takeaway'});const sl=ctl('Interview length',30,60,total,5,v=>{total=v;draw();},v=>v+' min');
   function draw(){out.textContent='';let t=0;const sum=S.reduce((a,s)=>a+s[1],0);
-    S.forEach(([n,m,d])=>{const mins=Math.round(m/sum*total);const m0=meter(0);m0.set(m/sum*100*2.5,'go');out.append(h('div',{style:'margin:10px 0'},h('b',{},`${t}-${t+mins} min: ${n}`),m0,h('div',{class:'note'},d)));t+=mins;});
+    let cum=0;S.forEach(([n,m,d])=>{cum+=m;const mins=Math.round(cum/sum*total)-t;const m0=meter(0);m0.set(m/sum*100*2.5,'go');out.append(h('div',{style:'margin:10px 0'},h('b',{},`${t}-${t+mins} min: ${n}`),m0,h('div',{class:'note'},d)));t+=mins;});
     verdict.textContent='The most common failure is spending 25 minutes on requirements and boxes and never reaching the deep dives, which is where senior candidates are separated. Check the clock at each phase.';}
   host.append(h('div',{class:'note'},'A time plan for a typical system design round. Change the length; the proportions stay.'),sl.el,out,verdict);draw();
 };
@@ -1816,10 +1823,10 @@ function tokenEst(host,o){
   let req=o.req,ti=o.inTok,to=o.outTok,calls=o.calls,hit=o.hit,pk=3;
   const lg=Math.log10;const rd=h('div',{class:'readout',style:'white-space:pre'});const tips=h('div',{class:'takeaway'});
   const L=o.rlabel[0].toUpperCase()+o.rlabel.slice(1);
-  const s1=ctl(`${L} per day`,3,9,lg(req),0.1,v=>{req=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s2=ctl('Input tokens per model call',2,5.3,lg(ti),0.05,v=>{ti=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s3=ctl('Output tokens per model call',1,4,lg(to),0.05,v=>{to=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s4=ctl(`Model calls per ${o.rlabel.replace(/s$/,'')}`,1,30,calls,1,v=>{calls=v;calc();},v=>v+'');
+  const s1=ctl(`${L} per day`,...fitR(3,9,lg(req),0.1),lg(req),0.1,v=>{req=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s2=ctl('Input tokens per model call',...fitR(2,5.3,lg(ti),0.05),lg(ti),0.05,v=>{ti=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s3=ctl('Output tokens per model call',...fitR(1,4,lg(to),0.05),lg(to),0.05,v=>{to=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s4=ctl(`Model calls per ${o.rlabel.replace(/s$/,'')}`,...fitR(1,30,calls,Number.isInteger(calls)?1:0.1),calls,Number.isInteger(calls)?1:0.1,v=>{calls=+v.toFixed(2);calc();},v=>String(+v.toFixed(2)));
   const s5=ctl('Prompt cache hit rate (input)',0,0.9,hit,0.05,v=>{hit=v;calc();},v=>pct(v));
   const s6=ctl('Peak to average ratio',1,10,pk,0.5,v=>{pk=v;calc();},v=>v+'x');
   function calc(){

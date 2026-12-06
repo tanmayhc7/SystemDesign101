@@ -79,9 +79,9 @@ DEMOS.dlock=function(host){
   function run(){log.clear();let file='v0',maxTok=0;
     log.say(`t=0: Client A acquires the lock with a ${lease} s lease${fencing?' and fencing token 33':''}.`);let tokA=33,tokB=34;
     log.say(`t=1: A reads the file, then stalls for ${pause} s.`);
-    if(pause<lease){log.say(`t=${1+pause}: A resumes while its lease is still valid and writes.`);file='A';log.say(`A releases the lock. Client B acquires it and writes.`);file='B';rd.set('File history: v0 -> A -> B (correct)');verdict.textContent='The pause was shorter than the lease, so nothing went wrong. But no lease length is safe against every pause.';return;}
+    if(1+pause<lease){log.say(`t=${1+pause}: A resumes while its lease is still valid and writes.`);file='A';log.say(`A releases the lock. Client B acquires it and writes.`);file='B';rd.set('File history: v0 -> A -> B (correct)');verdict.textContent='The pause was shorter than the lease, so nothing went wrong. But no lease length is safe against every pause.';return;}
     log.say(`t=${lease}: A's lease expires. The lock service lets Client B acquire it${fencing?' with token 34':''}.`,'bad');
-    log.say(`t=${lease+1}: B writes its update.`);file='B';maxTok=tokB;
+    log.say(`t=${lease}: B writes its update straight away.`);file='B';maxTok=tokB;
     log.say(`t=${1+pause}: A wakes up, still believes it holds the lock, and writes.`,'bad');
     if(fencing){log.say(`Storage sees token 33, but it has already accepted 34. Write rejected.`,'note');rd.set('File history: v0 -> B (A\'s stale write rejected)');verdict.textContent='Fencing tokens are increasing numbers issued with each lock grant. The storage rejects any write with a token lower than one it has seen, so a stale holder cannot do damage.';}
     else{file='A';rd.set('File history: v0 -> B -> A (B\'s update overwritten by a client that no longer holds the lock)');verdict.textContent='Both clients believed they held the lock. A lease alone cannot stop a client that paused past its expiry: the resource itself must check a fencing token.';}}

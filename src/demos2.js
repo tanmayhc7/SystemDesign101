@@ -74,7 +74,7 @@ DEMOS.restgql=function(host){
     {id:'bio',label:'Bio',res:'user',b:160,gql:'bio'},
     {id:'titles',label:'Last 3 post titles',res:'posts',b:150,gql:'posts(first: 3) { title }'},
     {id:'likers',label:'Names of people who liked the latest post',res:'likes',b:90,gql:'latest: posts(first: 1) { likedBy(first: 3) { name } }'}];
-  const REST={user:{url:'GET /users/42',full:1400},posts:{url:'GET /users/42/posts',full:8200,dep:'user'},likes:{url:'GET /posts/9001/likes',full:10500,dep:'posts'}};
+  const REST={user:{url:'GET /users/42',full:1400},posts:{url:'GET /users/42/posts',full:8200},likes:{url:'GET /posts/9001/likes',full:10500,dep:'posts'}};
   const on=new Set(['name','avatar','titles']);const out=h('div');const q=h('pre',{class:'readout',style:'margin:0;white-space:pre'});
   const chips=h('div',{class:'chips'});
   F.forEach(f=>{const c=chip(f.label,()=>{on.has(f.id)?on.delete(f.id):on.add(f.id);c.classList.toggle('on',on.has(f.id));draw();},on.has(f.id));chips.append(c);});
@@ -83,15 +83,14 @@ DEMOS.restgql=function(host){
     const need=[...new Set(sel.map(f=>f.res))];
     // likers also need posts to know the latest post id
     if(need.includes('likes')&&!need.includes('posts'))need.push('posts');
-    if(need.includes('posts')&&!need.includes('user'))need.push('user');
     const order=['user','posts','likes'].filter(x=>need.includes(x));
     const restBytes=order.reduce((a,k)=>a+REST[k].full,0);const useful=sel.reduce((a,f)=>a+f.b,0);
-    const levels=order.length;
+    const levels=need.includes('likes')?2:1;// /users/42 and /users/42/posts run in parallel (id known); likes waits for the latest post id
     const gqlBytes=useful+60;
     const lines=['query ScreenData {','  user(id: 42) {',...sel.map(f=>'    '+f.gql),'  }','}'];q.textContent=lines.join('\n');
     const col=(title,rows,cls)=>h('div',{class:'card '+cls},h('h4',{},title),...rows.map(r=>h('div',{class:'note'},r)));
     out.append(h('div',{class:'cards'},
-      col('REST',[...order.map((k,i)=>`${i+1}. ${REST[k].url} (${(REST[k].full/1000).toFixed(1)} KB)`),`Round trips (dependent calls): ${levels}`,`Data downloaded: ${(restBytes/1000).toFixed(1)} KB`,`Actually used: ${(useful/1000).toFixed(2)} KB (${Math.max(1,Math.round(useful/restBytes*100))}%)`],''),
+      col('REST',[...order.map((k,i)=>`${i+1}. ${REST[k].url} (${(REST[k].full/1000).toFixed(1)} KB)`),`Calls: ${order.length}. Round trips in sequence: ${levels}`,`Data downloaded: ${(restBytes/1000).toFixed(1)} KB`,`Actually used: ${(useful/1000).toFixed(2)} KB (${Math.max(1,Math.round(useful/restBytes*100))}%)`],''),
       col('GraphQL',['1. POST /graphql with the query shown below','Round trips: 1',`Data downloaded: about ${(gqlBytes/1000).toFixed(2)} KB`,'Server resolves nested fields; watch for N+1 queries behind it.'],'ok')));
     out.append(h('h4',{style:'margin-top:14px'},'The GraphQL query for this screen'),q);
   }
@@ -167,7 +166,7 @@ DEMOS.idem=function(host){
 DEMOS.ratelimit=function(host){
   let L=10,pat='Steady, slightly over the limit';const T=30,WIN=10;const W=720;
   const pats={
-    'Steady, slightly over the limit':()=>{const a=[];for(let t=0;t<T;t+=0.8)a.push(+t.toFixed(2));return a;},
+    'Steady, slightly over the limit':()=>{const a=[],dt=WIN/(L*1.25);for(let i=0;i*dt<T;i++)a.push(+(i*dt).toFixed(2));return a;},
     'Burst across a window boundary':()=>{const a=[];for(let i=0;i<L;i++)a.push(+(9.0+i*0.09).toFixed(2));for(let i=0;i<L;i++)a.push(+(10.0+i*0.09).toFixed(2));return a;},
     'One big spike':()=>{const a=[];for(let i=0;i<L*3;i++)a.push(+(5+i*(1/(L*3))).toFixed(2));return a;},
     'Quiet, then a burst':()=>{const a=[];for(let i=0;i<Math.ceil(L*1.5);i++)a.push(+(20+i*(1/(L*1.5))).toFixed(2));return a;}};

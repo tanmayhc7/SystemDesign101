@@ -11,10 +11,10 @@ function tokenEst(host,o){
   let req=o.req,ti=o.inTok,to=o.outTok,calls=o.calls,hit=o.hit,pk=3;
   const lg=Math.log10;const rd=h('div',{class:'readout',style:'white-space:pre'});const tips=h('div',{class:'takeaway'});
   const L=o.rlabel[0].toUpperCase()+o.rlabel.slice(1);
-  const s1=ctl(`${L} per day`,3,9,lg(req),0.1,v=>{req=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s2=ctl('Input tokens per model call',2,5.3,lg(ti),0.05,v=>{ti=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s3=ctl('Output tokens per model call',1,4,lg(to),0.05,v=>{to=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
-  const s4=ctl(`Model calls per ${o.rlabel.replace(/s$/,'')}`,1,30,calls,1,v=>{calls=v;calc();},v=>v+'');
+  const s1=ctl(`${L} per day`,...fitR(3,9,lg(req),0.1),lg(req),0.1,v=>{req=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s2=ctl('Input tokens per model call',...fitR(2,5.3,lg(ti),0.05),lg(ti),0.05,v=>{ti=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s3=ctl('Output tokens per model call',...fitR(1,4,lg(to),0.05),lg(to),0.05,v=>{to=Math.pow(10,v);calc();},v=>fmtN(Math.pow(10,v)));
+  const s4=ctl(`Model calls per ${o.rlabel.replace(/s$/,'')}`,...fitR(1,30,calls,Number.isInteger(calls)?1:0.1),calls,Number.isInteger(calls)?1:0.1,v=>{calls=+v.toFixed(2);calc();},v=>String(+v.toFixed(2)));
   const s5=ctl('Prompt cache hit rate (input)',0,0.9,hit,0.05,v=>{hit=v;calc();},v=>pct(v));
   const s6=ctl('Peak to average ratio',1,10,pk,0.5,v=>{pk=v;calc();},v=>v+'x');
   function calc(){
